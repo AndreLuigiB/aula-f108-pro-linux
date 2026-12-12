@@ -75,24 +75,130 @@ class TecladoSemFio:
 
 def abrir():
     """Teclado com fio se estiver conectado; senão o dongle 2,4 GHz (só efeitos)."""
+    religar_usbhid()               # se um programa anterior morreu no modo USB direto, a interface 3 volta para o usbhid
     if _procurar(3): return Teclado()
     d = achar_dongle()
     if d: return TecladoSemFio(d)
     sys.exit("nem o teclado com fio (0c45:800a) nem o dongle 2,4 GHz (05ac:024f, com acesso) foram encontrados")
 
+class UsbDireto:
+    """Relatórios "feature" da interface 3 mandados direto pelo usbfs (/dev/bus/usb), com tempo limite curto.
+    Motivo: de vez em quando o teclado não responde a um SET_REPORT; pelo hidraw o kernel espera o limite fixo de 5 s
+    (a animação congela) e só então a repetição passa. Aqui o pedido perdido é cancelado em LIMITE_MS e repetido na hora.
+    Para isso a interface 3 é tirada do usbhid enquanto a animação roda (o /dev/hidrawN dela some) e devolvida em fechar().
+    A digitação usa a interface 0 e a tela a 2: as duas continuam com o usbhid."""
+    LIMITE_MS = 120
+    IFACE = 3
+    # ioctls do usbfs (linux/usbdevice_fs.h), estruturas de 64 bits
+    CONTROL = _ioc(3, "U", 0, 24)
+    RELEASE = _ioc(2, "U", 16, 4)
+    IOCTL = _ioc(3, "U", 18, 16)
+    DISCONNECT_CLAIM = _ioc(2, "U", 27, 264)
+    CONNECT = (ord("U") << 8) | 23
+
+    def __init__(self):
+        import ctypes
+        self._ct = ctypes
+        self.no = self._achar()
+        self.fd = os.open(self.no, os.O_RDWR)
+        try:   # tira o usbhid só desta interface e já a reserva para nós
+            fcntl.ioctl(self.fd, self.DISCONNECT_CLAIM, struct.pack("II256s", self.IFACE, 0, b""))
+        except OSError:
+            os.close(self.fd); raise
+        self._buf = ctypes.create_string_buffer(64)
+        self.perdidos = 0
+
+    @staticmethod
+    def _achar():
+        for d in glob.glob("/sys/bus/usb/devices/*"):
+            try:
+                if (open(d + "/idVendor").read().strip().upper(), open(d + "/idProduct").read().strip().upper()) == VID_PID:
+                    return "/dev/bus/usb/%03d/%03d" % (int(open(d + "/busnum").read()), int(open(d + "/devnum").read()))
+            except OSError: continue
+        raise OSError("teclado AULA F108 Pro (0c45:800a) não encontrado no USB")
+
+    def _controle(self, tipo, pedido, tam, limite_ms):
+        end = self._ct.addressof(self._buf)
+        ct = bytearray(struct.pack("BBHHHI4xQ", tipo, pedido, 0x0300, self.IFACE, tam, limite_ms, end))
+        return fcntl.ioctl(self.fd, self.CONTROL, ct)
+
+    def set(self, pacote: bytes, tentativas=8):
+        """SET_REPORT (feature, ID 0). Se o teclado não responder em LIMITE_MS, cancela e repete."""
+        self._ct.memmove(self._buf, bytes(pacote).ljust(64, b"\0"), 64)
+        for i in range(tentativas):
+            try: self._controle(0x21, 0x09, 64, self.LIMITE_MS); return
+            except OSError as e:
+                if e.errno == 19: raise                          # ENODEV: cabo tirado
+                if e.errno == 110: self.perdidos += 1           # ETIMEDOUT: o pedido que antes custava 5 s
+                if i == tentativas - 1: raise
+                time.sleep(0.004)
+
+    def get(self) -> bytes:
+        try: n = self._controle(0xA1, 0x01, 64, self.LIMITE_MS)
+        except OSError: return b""
+        return self._buf.raw[:n]
+
+    def fechar(self):
+        """Devolve a interface ao usbhid (o /dev/hidrawN dela volta a existir)."""
+        try: fcntl.ioctl(self.fd, self.RELEASE, struct.pack("I", self.IFACE))
+        except OSError: pass
+        try: fcntl.ioctl(self.fd, self.IOCTL, struct.pack("iiQ", self.IFACE, self.CONNECT, 0))
+        except OSError: pass
+        os.close(self.fd)
+
+def religar_usbhid():
+    """Se um programa fechou sem devolver a interface 3 ao usbhid (ex.: foi morto), devolve agora. Não faz nada se já estiver."""
+    if _procurar(3): return
+    try:
+        fd = os.open(UsbDireto._achar(), os.O_RDWR)
+        try: fcntl.ioctl(fd, UsbDireto.IOCTL, struct.pack("iiQ", UsbDireto.IFACE, UsbDireto.CONNECT, 0))
+        finally: os.close(fd)
+    except OSError: return
+    for _ in range(40):                                        # espera o udev criar o /dev/hidrawN com a permissão
+        r = _procurar(3)
+        if r and os.access(r, os.R_OK | os.W_OK): return
+        time.sleep(0.05)
+
 class Teclado:
     def __init__(self):
+        religar_usbhid()
         self.ctl = os.open(achar(3), os.O_RDWR)
         self._dados = None
+        self.usb = None                     # UsbDireto durante as animações (ver usar_usb_direto)
     def fechar(self):
-        os.close(self.ctl)
+        self.voltar_hidraw()
+        if self.ctl is not None: os.close(self.ctl)
         if self._dados is not None: os.close(self._dados)
     def __enter__(self): return self
     def __exit__(self, *a): self.fechar()
 
+    def usar_usb_direto(self):
+        """Passa a mandar os comandos pelo usbfs com tempo limite curto (sem as travadas de 5 s). Devolve False se não der
+        (ex.: sem acesso ao /dev/bus/usb): aí continua pelo hidraw."""
+        if self.usb: return True
+        try: u = UsbDireto()
+        except OSError: return False
+        os.close(self.ctl); self.ctl = None; self.usb = u
+        return True
+
+    def voltar_hidraw(self):
+        if not self.usb: return
+        self.usb.fechar(); self.usb = None
+        for _ in range(60):                                    # o udev recria o /dev/hidrawN (outro número) e dá a permissão
+            r = _procurar(3)
+            if r and os.access(r, os.R_OK | os.W_OK):
+                try: self.ctl = os.open(r, os.O_RDWR); return
+                except OSError: pass
+            time.sleep(0.05)
+        raise OSError("a interface de comandos do teclado não voltou depois do modo USB direto")
+
     # --- baixo nível ---
     def _set(self, pacote: bytes, esperar=True):
         """Envia 64 B e espera o teclado aceitar (byte 3 da resposta = 01, leva ~50 ms)."""
+        if self.usb:
+            self.usb.set(pacote)
+            if esperar: self._pronto()
+            return
         buf = bytearray(65); buf[1:1 + len(pacote)] = pacote       # buf[0] = ID do relatório (0)
         for tentativa in range(40):                                  # EPIPE = teclado ocupado: espera e repete
             try: fcntl.ioctl(self.ctl, HIDIOCSFEATURE(65), bytes(buf)); break
@@ -111,6 +217,7 @@ class Teclado:
             if len(r) > 3 and r[3] == 1 and (eco is None or r[:len(eco)] == eco): return r
         return b""
     def _get(self) -> bytes:
+        if self.usb: return self.usb.get()
         buf = bytearray(65)
         try: fcntl.ioctl(self.ctl, HIDIOCGFEATURE(65), buf)
         except (TimeoutError, OSError): return b""      # teclado ocupado (ex.: recebendo imagem)

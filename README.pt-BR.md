@@ -207,9 +207,9 @@ As cores vão de 0 a 254 (o programa oficial nunca manda 255).
 
 ## Limitações conhecidas
 
-- **Travada de ~5 s nas animações em tempo real** (em aberto): cerca de uma vez a cada 4–8 minutos o teclado não responde a um pedido
-  HID e o kernel espera o tempo limite fixo de 5 s; depois a animação continua. A correção prevista é enviar pelo usbfs com tempo limite curto.
-  Detalhes em [docs/NOTAS-DESENVOLVIMENTO.md](docs/NOTAS-DESENVOLVIMENTO.md).
+- Enquanto uma animação em tempo real roda, a interface de comandos do teclado (interface 3) sai do `usbhid` e é usada pelo usbfs com
+  tempo limite de 120 ms: pelo hidraw, um pedido que o teclado perde (cerca de uma vez a cada 4–8 minutos) congelava a animação pelo
+  limite fixo de 5 s do kernel. Ela é devolvida quando a animação para. Digitação e tela não são afetadas.
 - **Dongle 2,4 GHz**: só efeitos. Cor por tecla, animações, tela e relógio precisam do cabo. Bluetooth: sem canal de comando conhecido.
 - Luzes laterais e barra do logo: só pelos atalhos Fn.
 - As animações reativas leem as teclas apertadas na interface HID do próprio teclado, só para saber qual tecla acender. Nada é

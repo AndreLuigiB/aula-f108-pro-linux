@@ -65,8 +65,10 @@ If packets are sent back to back the keyboard sometimes drops one, reads the `04
 (= key 4, F3, color 2,0,0) and then waits ~2 s for a closing packet: F3 goes dark and frames are refused for 2 s.
 With the pacing above: no blackouts in 90 s filmed at ~16 fps. Without new frames the keyboard returns to its saved profile.
 
-Open issue: about once every 4–8 minutes a `SET_REPORT` of the first data packet is not answered and the hidraw `ioctl` returns only after
-the kernel's fixed 5 s timeout. Planned fix: send frames through usbfs with a short timeout.
+About once every 4–8 minutes the keyboard does not answer one `SET_REPORT`. Through hidraw the `ioctl` then returns only after the
+kernel's fixed 5 s timeout (the animation freezes). `aula_f108.UsbDireto` sends the reports through usbfs instead
+(`USBDEVFS_DISCONNECT_CLAIM` on interface 3, `USBDEVFS_CONTROL` with a 120 ms timeout, retry): measured 1 dropped request in
+8 minutes, recovered in 0.13 s.
 
 ### Screen (240 × 135)
 

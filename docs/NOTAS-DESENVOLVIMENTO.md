@@ -76,7 +76,7 @@ com duração por quadro e transição seca ou suave) e **vídeo/GIF/imagem** es
 As salvas aparecem na aba Animações com o prefixo `★ `. `aula_animacoes.rodar` aceita `parametros()["definicao"]`
 (+ `"versao"`) para testar uma definição sem salvar, e `"toques_simulados"` para testes automáticos.
 
-## Travada de ~5 s nos quadros em tempo real (em aberto)
+## Travada de ~5 s nos quadros em tempo real (resolvida em 12/12/2026)
 
 Medido em 11/12/2026: cerca de uma vez a cada 4–8 minutos de animação, o `SET_REPORT` do primeiro bloco de cores de um quadro
 não é respondido pelo teclado e o `ioctl` do hidraw só volta depois do tempo limite fixo do kernel (5 s, `TimeoutError 110`);
@@ -87,6 +87,15 @@ ou acima de 1,3 ms, mas ela só tem uns 4 minutos de quadros ao vivo. Diferença
 de estado depois do `04 20` e, se vier `04 20 00 ff`, reenvia o cabeçalho; uma leitura depois do `04 02`.
 Caminho provável da correção: mandar os quadros por usbfs (`/dev/bus/usb`, o usuário já tem acesso) com tempo limite curto e repetição,
 já que pelo hidraw o limite de 5 s não pode ser mudado. Falta testar com o teclado livre.
+
+**Correção (12/12/2026):** durante as animações os relatórios da interface 3 vão pelo usbfs (`aula_f108.UsbDireto`):
+`USBDEVFS_DISCONNECT_CLAIM` tira o usbhid só da interface 3 (digitação = interface 0 e tela = interface 2 continuam no usbhid),
+os `SET_REPORT`/`GET_REPORT` vão por `USBDEVFS_CONTROL` com tempo limite de 120 ms e repetição, e no fim
+`RELEASEINTERFACE` + `USBDEVFS_CONNECT` devolvem a interface ao usbhid (o `/dev/hidrawN` volta). Se um programa morrer no meio,
+`aula_f108.abrir()` devolve a interface na próxima vez. Medido com o teclado livre: espelho da tela 180 s = 3.378 quadros
+(18,8/s), 0 falhas, máx. 0,14 s; barras de música 480 s = 9.279 quadros (19,3/s), 0 falhas, **1 pedido perdido recuperado em
+0,127 s** (antes seriam 5 s), máx. 0,18 s.
+
 Não há trava entre processos: dois programas mandando quadros ao mesmo tempo (aplicativo + script) se atrapalham.
 
 ## Aplicativo: envio automático, itens salvos e prioridade da tela (11/12/2026)
@@ -142,3 +151,9 @@ Os demais atalhos (laterais, logo, tela, conexão, modo de sistema, efeito GIF) 
 Aba Atalhos, "Apagar o teclado depois de": Nunca / 1 minuto / 5 minutos / 30 minutos (`cfg["repouso"]`, byte 6 do comando de funções).
 Vai junto com a trava da tecla Windows (`App._funcoes`), porque o teclado só aceita os dois no mesmo pacote.
 30 minutos (valor 3): a travada vista no teste antigo foi da máquina virtual, não do teclado.
+
+## Espelho da tela: preto/cinza escuro aparecia como branco (12/12/2026)
+
+A imagem da tela vem com correção de gama (sRGB) e o LED é linear. Com `v ** 0.85` um fundo cinza-escuro (30/255) acendia a tecla
+em ~41/254, que no LED parece branco forte. Agora `v ** 2.2` (luz linear): 30 → 2, 60 → 10, 128 → 55; preto apagado; branco e cores
+vivas iguais.

@@ -221,7 +221,10 @@ def espelho_tela(c):
         x1 = min(W, max(x0 + 1, int((x + w) / 22.5 * W))); y1 = min(H, max(y0 + 1, int((y + h) / 6.25 * H)))
         pr, pg, pb = img.crop((x0, y0, x1, y1)).resize((1, 1), Image.BOX).getpixel((0, 0))
         hh, ss, vv = colorsys.rgb_to_hsv(pr / 255, pg / 255, pb / 255)
-        nr, ng, nb = colorsys.hsv_to_rgb(hh, min(1.0, ss * 1.35), vv ** 0.85)          # realça um pouco a cor para o LED
+        # A imagem da tela tem correção de gama (sRGB) e o LED é linear: mandando o valor direto, um fundo cinza-escuro
+        # (ex.: 30/255) acendia a tecla a ~16% e parecia branco forte. vv ** 2.2 converte para luz linear, como a tela faz:
+        # o preto fica apagado e os cinzas escuros viram um branco bem fraco. As cores vivas (vv perto de 1) não mudam.
+        nr, ng, nb = colorsys.hsv_to_rgb(hh, min(1.0, ss * 1.35), vv ** 2.2)           # realça um pouco a saturação para o LED
         novo = (nr * 255, ng * 255, nb * 255)
         antigo = ant.get(k, novo)
         mix = tuple(antigo[i] * 0.4 + novo[i] * 0.6 for i in range(3)); ant[k] = mix     # suaviza para não piscar
@@ -306,6 +309,7 @@ def rodar(t, pos, parametros, parar, ao_status=None, fps=20, geom=None):
     inicio = time.monotonic(); proximo = inicio; n = 0; marca = inicio
     try:
         t.efeito("estatico", 0, 0, 0, brilho=5, velocidade=3); time.sleep(0.6)   # fundo preto, como o programa oficial faz antes dos quadros
+        if hasattr(t, "usar_usb_direto"): t.usar_usb_direto()      # quadros pelo usbfs: pedido perdido custa ~0,1 s, não 5 s (ver aula_f108.UsbDireto)
         while not parar():
             p = parametros()
             chave = (p["nome"], p.get("versao"))

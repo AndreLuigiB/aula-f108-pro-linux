@@ -208,9 +208,9 @@ Color values go from 0 to 254 (the official software never sends 255).
 
 ## Known limitations
 
-- **~5 s freeze in real-time animations** (open): roughly once every 4–8 minutes the keyboard does not answer one HID request and the
-  kernel waits its fixed 5 s timeout; the animation then continues. A fix through usbfs with a short timeout is planned.
-  Details in [docs/NOTAS-DESENVOLVIMENTO.md](docs/NOTAS-DESENVOLVIMENTO.md).
+- While a real-time animation runs, the keyboard's command interface (interface 3) is detached from `usbhid` and driven through usbfs
+  with a 120 ms timeout, because through hidraw a request the keyboard drops (about once every 4–8 minutes) froze the animation for the
+  kernel's fixed 5 s timeout. It is handed back when the animation stops. Typing and the screen are not affected.
 - **2.4 GHz dongle**: effects only. Per-key colors, animations, screen and clock need the cable. Bluetooth: no command channel known.
 - Side strips and logo bar: Fn shortcuts only (see above).
 - Reactive animations read key presses from the keyboard's own HID interface to know which key to light. Nothing is stored or sent
