@@ -1,0 +1,6 @@
+# AULA F108 Pro: acesso do usuário logado (uaccess) aos canais HID do teclado, sem sudo.
+# O nome do arquivo precisa começar com 60- (ou menos): regras 70+ chegam tarde demais para o uaccess.
+# Com fio (SONiX 0c45:800a): comandos (interface 3), tela (interface 2) e leitura das teclas para as animações reativas (interface 0).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="800a", TAG+="uaccess"
+# Dongle 2,4 GHz (05ac:024f): só efeitos.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="05ac", ATTRS{idProduct}=="024f", TAG+="uaccess"

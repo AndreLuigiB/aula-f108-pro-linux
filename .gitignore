@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+# firmware do fabricante (não é nosso para redistribuir)
+firmware-maono/
+# capturas USB e gravações de teste
+*.pcap
+*.pcapng
+*.mp4

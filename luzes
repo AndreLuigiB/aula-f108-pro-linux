@@ -1,0 +1,5 @@
+#!/bin/bash
+# luzes: um comando só para microfone + lâmpada (ver luzes.py). Usa o Python do .venv (onde fica o tinytuya) se existir.
+D="$(dirname "$(readlink -f "$0")")"
+PY="$D/.venv/bin/python"; [ -x "$PY" ] || PY=python3
+exec "$PY" -I "$D/luzes.py" "$@"
