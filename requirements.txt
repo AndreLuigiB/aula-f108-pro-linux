@@ -1,3 +1,0 @@
-# Dependências instaladas pelo pip (no .venv do projeto). GTK 4 / PyGObject / GStreamer vêm do sistema (ver README).
-Pillow>=10        # tela do teclado (imagem/GIF/vídeo), espelho da tela
-tinytuya>=1.13    # só para a lâmpada Tuya

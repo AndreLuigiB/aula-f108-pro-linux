@@ -1,3 +1,0 @@
-#!/bin/bash
-D="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-exec sg vboxusers -c "/usr/bin/python3 $D/maono_controlador.py"

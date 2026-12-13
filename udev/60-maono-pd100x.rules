@@ -1,2 +1,0 @@
-# Maono PD100X: acesso do usuário logado ao canal HID das luzes, sem sudo.
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="352f", ATTRS{idProduct}=="0108", MODE="0660", TAG+="uaccess"

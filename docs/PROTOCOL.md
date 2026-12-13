@@ -1,8 +1,8 @@
-# Protocols
+# AULA F108 Pro protocol
 
-Everything here was obtained from USB captures of the vendors' Windows software and verified on real hardware
-(AULA F108 Pro wired, Maono PD100X), building on [parsiya/f108-pro](https://github.com/parsiya/f108-pro).
-Implementation: `aula_f108.py` and `maono_pd100x.py`.
+Everything here was obtained from USB captures of the vendor's Windows software and verified on a real keyboard
+(AULA F108 Pro, wired), building on [parsiya/f108-pro](https://github.com/parsiya/f108-pro).
+Implementation: `aula_f108.py`.
 
 ## AULA F108 Pro (SONiX `0c45:800a`)
 
@@ -98,39 +98,3 @@ The official software contains side-light code (modes `0x1f`–`0x28` through `0
 - Reset / factory reset.
 - Key remap tables `04 11` (normal layer) and `04 27` (Fn layer) unless you know the exact format.
 
-## Maono PD100X (`352f:0108`)
-
-HID report `0x4B`, 64 bytes:
-
-```
-4B C4 LEN 00 00 <payload> CK_lo CK_hi
-LEN = 6 + len(payload)
-CK  = (0x10000 − sum(C4 … end of payload)) & 0xFFFF, little endian
-```
-
-Payload = type + little-endian 16-bit words. Type 3 = write `(address, value)`, 4 = read one, 6 = read range.
-
-| Register | Meaning |
-|---|---|
-| `0x2036` | light on/off (0/1) |
-| `0x2037` | brightness |
-| `0x2038` | color/effect preset (valid 0–12) |
-
-Example: `03 38 20 01 00` = write(`0x2038`, 1).
-**Never write `0x1008` (DFU) or `0x100A` (factory reset), never send type 5, do not use presets 13 or higher.**
-The registers are the same as the PD200X ([letopg/pd200x-linux](https://github.com/letopg/pd200x-linux)).
-
-## Tuya bulb (local)
-
-Through [tinytuya](https://github.com/jasonacox/tinytuya), protocol 3.5. Data points of the tested bulb:
-
-| DP | Meaning |
-|---|---|
-| 20 | on/off |
-| 21 | mode: `white` / `colour` |
-| 22 | white brightness 10–1000 |
-| 23 | white temperature 0–1000 |
-| 24 | color `hhhhssssvvvv` (hex: hue 0–360, saturation 0–1000, value 0–1000) |
-| 26 | countdown in seconds (toggles on/off when it ends) |
-
-Measured: ~4–5 changes per second; faster than that the bulb queues them and falls behind.

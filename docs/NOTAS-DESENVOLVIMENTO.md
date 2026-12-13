@@ -1,8 +1,8 @@
 # Notas de desenvolvimento (diário técnico)
 
-Medições, decisões e problemas encontrados, na ordem em que aconteceram. Para usar os aplicativos, veja o [README](../README.pt-BR.md).
+Medições, decisões e problemas encontrados, na ordem em que aconteceram. Para usar o aplicativo, veja o [README](../README.pt-BR.md).
 
-Aparelhos: microfone **Maono PD100X**, teclado **AULA F108 Pro**, lâmpada **Tramontina T-Smart (Tuya)**.
+Aparelho: teclado **AULA F108 Pro**.
 
 ## AULA F108 Pro (USB 0c45:800a)
 | Arquivo | Para quê |
@@ -29,12 +29,6 @@ Config do app: `~/.config/aula-controlador.json` (perfil atual, animação, perf
 
 ### Luzes laterais e barra do logo
 Só por atalhos do teclado (Fn + …, ver aba Atalhos). O teclado aceita o comando mas nada muda (confirmado pelo projeto parsiya/f108-pro e testado aqui).
-
-## Maono PD100X (352f:0108)
-`maono_pd100x.py`, `maono-controlador` (app GTK) e `luzes mic N`. Presets válidos de 0 a 12; 13 ou mais travam. Nunca gravar os registradores 0x1008 (DFU) e 0x100A (reset).
-
-## Lâmpada Tuya
-`configurar_lampada.py <ACCESS_ID> <ACCESS_SECRET> <região>`: falta criar o projeto na Tuya Cloud para obter a chave local.
 
 ## Sem fio (dongle 2,4 GHz / Bluetooth)
 - **Bluetooth**: o programa oficial não configura o teclado por Bluetooth; não há canal de comandos conhecido.
@@ -131,20 +125,6 @@ Botão "Trava da tecla Windows" na aba Atalhos: `Teclado.config(resposta=1, slee
 que grava junto o repouso de 5 min e a resposta padrão; o estado fica em `cfg["trava_win"]` porque o teclado não o informa).
 `config()` estava sem o rodapé `aa 55` nos bytes 62–63 (tinha ido parar dentro de um comentário): corrigido, sem ele o teclado ignora o pacote.
 Os demais atalhos (laterais, logo, tela, conexão, modo de sistema, efeito GIF) continuam sem comando USB conhecido.
-
-## Lâmpada: aplicativo próprio (11/12/2026)
-
-`lampada-controlador` (`lampada_controlador.py`, atalho "Lâmpada controlador"); motor sem interface em `lampada.py`.
-- A lâmpada é controlada pela rede local (tinytuya, protocolo 3.5). Conta Smart Life (o T-Smart não autoriza o QR da Tuya),
-  projeto no centro **Eastern America**; `configurar_lampada.py` busca a chave. Reparear a lâmpada troca a chave.
-- Medido: ~4-5 mudanças/s; acima disso ela enfileira. `Lampada.definir()` é "o último vale", um envio a cada 0,24 s.
-- Abas: **Luz** (cor, branco, temperatura, desligar em N min, luzes salvas), **Horários** (valem com o programa aberto; na hora
-  marcada param animação/sincronia), **Animações** (prontas + sequências de passos em `~/.config/luzes/animacoes-lampada/`),
-  **Teclado** (sincronia).
-- Sincronia: o controlador do teclado publica a cor atual em `$XDG_RUNTIME_DIR/luzes-teclado.json` (`luzes_estado.py`: efeito,
-  perfil por tecla e cada quadro das animações, média e "pico"); o aplicativo da lâmpada lê a cada 0,2 s. Atraso medido ~0,4 s.
-- Clicar no ícone com o aplicativo já aberto só traz a janela para a frente (antes montava uma segunda janela, e a
-  primeira ficava desligada: os horários adicionados nela não apareciam na lista). Vale para os três aplicativos.
 
 ## Atalhos: tempo para o teclado apagar (12/12/2026)
 

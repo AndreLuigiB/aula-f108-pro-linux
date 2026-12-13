@@ -1,3 +1,0 @@
-#!/bin/bash
-D="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-exec /usr/bin/python3 "$D/lampada_controlador.py" "$@"
