@@ -12,6 +12,7 @@ Três tipos, cada um guardado como um arquivo JSON em ~/.config/aula-animacoes/:
 construir(definicao) devolve (funcao, tipo, fonte), no mesmo formato das animações embutidas de aula_animacoes:
 funcao(ctx) -> {índice da tecla: (r, g, b)}; tipo = None, "teclas" ou "tela"; fonte() cria a origem de imagem (ou None)."""
 import json, math, os, re, time
+from i18n import _
 
 PASTA = os.path.expanduser("~/.config/aula-animacoes")
 LARGURA_TECLADO, ALTURA_TECLADO = 22.5, 6.25          # em unidades de tecla (mesmo layout do aplicativo)
@@ -36,14 +37,15 @@ FORMAS_MUSICA = [("barras", "Barras de espectro (de baixo para cima)"), ("barras
                  ("colunas", "Colunas que brilham conforme a faixa de som"), ("vu", "Medidor de volume (enche da esquerda)"),
                  ("vu_centro", "Medidor de volume a partir do centro"), ("disco", "Círculo que cresce do centro com o volume"),
                  ("pulso", "Teclado inteiro pulsa com os graves"), ("cintilar", "Teclas cintilam conforme o volume")]
-CORES_MUSICA = [("fixa", "Cor fixa (cor 1)"), ("altura", "Degradê pela altura (cor 1 embaixo → cor 2 em cima)"),
+CORES_MUSICA = [("fixa", "Cor fixa (cor 1)"), ("degrade", "Degradê (cor 1 → cor 2)"),
                 ("frequencia", "Arco-íris pelas frequências (graves → agudos)"), ("nivel", "Pela intensidade (cor 1 fraco → cor 2 forte)"),
-                ("lados", "Degradê de lado a lado (cor 1 → cor 2)"), ("tempo", "Arco-íris que gira com o tempo"),
-                ("batida", "Muda de cor a cada batida")]
+                ("tempo", "Arco-íris que gira com o tempo"), ("batida", "Muda de cor a cada batida")]
+# regras antigas, trocadas pelo "degrade" com direção: continuam funcionando em animações salvas antes
+REGRAS_ANTIGAS = {"altura": ("vertical", "borda2"), "lados": ("horizontal", "borda1")}
 BATIDAS = [("nada", "Nada"), ("flash", "Clarão no teclado inteiro"), ("onda", "Onda a partir do centro"),
            ("onda_aleatoria", "Onda a partir de um ponto aleatório"), ("x", "X a partir do centro"), ("varredura", "Varredura a partir do centro")]
 PADRAO_MUSICA = {"tipo": "musica", "nome": "", "fundo": {"modo": "apagado", "cor": [0, 0, 40], "cor2": [0, 0, 0]},
-                 "forma": "barras", "regra": "altura", "rgb": [0, 255, 0], "rgb2": [255, 0, 0], "batida": "nada", "rgb_batida": [255, 255, 255],
+                 "forma": "barras", "regra": "degrade", "direcao_cor": "vertical", "origem_cor": "borda2", "rgb": [0, 255, 0], "rgb2": [255, 0, 0], "batida": "nada", "rgb_batida": [255, 255, 255],
                  "sensibilidade": 1.0, "suavizar": 0.5, "espelhar": False}
 REGRAS_TEXTO = [("fixa", "Cor fixa (cor 1)"), ("arcoiris", "Arco-íris ao longo do texto"), ("palavra", "Uma cor por palavra"),
                 ("vogais", "Vogais na cor 1, o resto na cor 2"), ("letra", "Conforme a letra (A vermelho … Z violeta)"),
@@ -109,6 +111,34 @@ def _faixa(d, largura):
     return 0.0 if d >= largura else 1.0 - (d / largura) ** 2
 
 
+# ---------- degradês ----------
+# Todo degradê tem direção (horizontal/vertical) e ponto de partida: uma borda, a outra ou o centro.
+# "borda1" = esquerda (horizontal) ou topo (vertical); "borda2" = direita ou base. A cor 1 fica no ponto de partida.
+DIRECOES = [("horizontal", "Horizontal"), ("vertical", "Vertical")]
+ORIGENS_DEGRADE = {"horizontal": [("borda1", "Da esquerda"), ("borda2", "Da direita"), ("centro", "Do centro")],
+                   "vertical": [("borda1", "De cima"), ("borda2", "De baixo"), ("centro", "Do centro")]}
+
+def fracao_degrade(fx, fy, direcao="horizontal", origem="borda1"):
+    """Quanto da cor 2 entra num ponto (fx, fy de 0 a 1 no teclado): 0 no ponto de partida, 1 no lado oposto."""
+    p = fy if direcao == "vertical" else fx
+    p = 0.0 if p < 0 else 1.0 if p > 1 else p
+    if origem == "borda2": return 1.0 - p
+    if origem == "centro": return min(1.0, abs(p - 0.5) * 2)
+    return p
+
+def normalizar(pos):
+    """{índice: (fx, fy)} de 0 a 1, da primeira à última tecla em cada eixo (o degradê vai de ponta a ponta)."""
+    xs = [x for x, _ in pos.values()] or [0.0]; ys = [y for _, y in pos.values()] or [0.0]
+    x0, y0 = min(xs), min(ys); lx, ly = (max(xs) - x0) or 1.0, (max(ys) - y0) or 1.0
+    return {k: ((x - x0) / lx, (y - y0) / ly) for k, (x, y) in pos.items()}
+
+def _norm(c):
+    """normalizar(c.pos), calculado uma vez por animação."""
+    n = c.estado.get("_norm")
+    if n is None or len(n) != len(c.pos): n = c.estado["_norm"] = normalizar(c.pos)
+    return n
+
+
 # ---------- tipo "reativa" ----------
 def _fundo(f, c):
     modo = f.get("modo", "cor"); cor = tuple(f.get("cor", (0, 0, 90))); cor2 = tuple(f.get("cor2", (0, 0, 0)))
@@ -117,7 +147,9 @@ def _fundo(f, c):
     if modo == "respirar":
         m = _mistura(cor2, cor, (1 - math.cos(c.t * 2 * math.pi * 0.35 * c.veloc)) / 2)
         return {k: m for k in c.pos}
-    if modo == "degrade": return {k: _mistura(cor, cor2, x / LARGURA_TECLADO) for k, (x, y) in c.pos.items()}
+    if modo == "degrade":
+        direcao, origem = f.get("direcao", "horizontal"), f.get("origem", "borda1")
+        return {k: _mistura(cor, cor2, fracao_degrade(fx, fy, direcao, origem)) for k, (fx, fy) in _norm(c).items()}
     return {k: cor for k in c.pos}
 
 def _cor_do_toque(r, instante, x0):
@@ -254,7 +286,7 @@ class FonteImagem:
             self.quadros.append((q.convert("RGB").resize((aula_tela.LARG, aula_tela.ALT)), max(20, q.info.get("duration", 100)) / 1000.0))
             if len(self.quadros) >= 600: break
         self.total = sum(dur for _, dur in self.quadros); self.inicio = time.monotonic()
-        if ao_status: ao_status("Imagem carregada.")
+        if ao_status: ao_status(_("Imagem carregada."))
     def quadro(self):
         if not self.quadros: return None
         t = (time.monotonic() - self.inicio) % self.total
@@ -282,7 +314,9 @@ def _degrau(v):
     return 0.0 if v <= -0.5 else 1.0 if v >= 0.5 else v + 0.5
 
 def _musica(d):
-    forma = d.get("forma", "barras"); regra = d.get("regra", "altura"); fundo = d.get("fundo", {"modo": "apagado"})
+    forma = d.get("forma", "barras"); regra = d.get("regra", "degrade"); fundo = d.get("fundo", {"modo": "apagado"})
+    if regra in REGRAS_ANTIGAS: dir_cor, ori_cor = REGRAS_ANTIGAS[regra]; regra = "degrade"
+    else: dir_cor, ori_cor = d.get("direcao_cor", "vertical"), d.get("origem_cor", "borda2")
     rgb = tuple(d.get("rgb", (0, 255, 0))); rgb2 = tuple(d.get("rgb2", (255, 0, 0))); rgb_bat = tuple(d.get("rgb_batida", (255, 255, 255)))
     batida = d.get("batida", "nada"); sens = max(0.1, float(d.get("sensibilidade", 1.0)))
     queda = 0.35 + 0.6 * max(0.0, min(1.0, float(d.get("suavizar", 0.5))))          # quanto do nível anterior sobra a cada quadro
@@ -307,11 +341,11 @@ def _musica(d):
         nbat = est.get("n_batidas", 0)
         por_fileira = [sum(niveis[i:i + 3]) / 3 for i in range(0, nb, 3)]                # 6 faixas largas, uma por fileira
         cint = est.setdefault("cintilar", {})
-        base = _fundo(fundo, c)
+        base = _fundo(fundo, c); norm = _norm(c)
         for k, (x, y) in c.pos.items():
             fx = min(0.999, max(0.0, x / LARGURA_TECLADO))
             banda = min(nb - 1, int(abs(fx - 0.5) * 2 * nb)) if espelhar else min(nb - 1, int(fx * nb))
-            nivel = niveis[banda]; alt = max(0.0, min(1.0, 1 - y / base_y))
+            nivel = niveis[banda]
             if forma == "barras": f = _degrau(nivel * 6.9 - (base_y - y) - 0.5)
             elif forma == "barras_cima": f = _degrau(nivel * 6.9 - y - 0.1)
             elif forma == "barras_centro": f = _degrau(nivel * 3.9 - abs(y - meio_y) - 0.5)
@@ -330,10 +364,9 @@ def _musica(d):
             else: f = 0.0
             if f <= 0.01: continue
             if regra == "fixa": cor = rgb
-            elif regra == "altura": cor = _mistura(rgb, rgb2, alt)
+            elif regra == "degrade": cor = _mistura(rgb, rgb2, fracao_degrade(*norm[k], dir_cor, ori_cor))
             elif regra == "frequencia": cor = _hsv(banda / nb * 0.85)
             elif regra == "nivel": cor = _mistura(rgb, rgb2, nivel)
-            elif regra == "lados": cor = _mistura(rgb, rgb2, fx)
             elif regra == "tempo": cor = _hsv(fx - c.t * 0.2 * c.veloc)
             else: cor = _hsv(nbat * 0.13 + fx * 0.15)
             base[k] = _mistura(base[k], cor, f)
@@ -386,7 +419,7 @@ def _texto(d):
     fim_texto = t; ciclo = fim_texto + pausa + 0.4
     # palavra de cada caractere e instante em que a palavra termina
     palavra = []; num = 0; dentro = False
-    for ch, k, _ in letras:
+    for ch, k, _sh in letras:
         if ch.isspace():
             if dentro: num += 1
             dentro = False; palavra.append(-1)

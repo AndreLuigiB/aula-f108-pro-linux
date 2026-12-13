@@ -16,7 +16,9 @@ The keyboard protocol was reverse engineered from USB captures of the official W
 [parsiya/f108-pro](https://github.com/parsiya/f108-pro) (MIT). The microphone light registers match the ones documented in
 [letopg/pd200x-linux](https://github.com/letopg/pd200x-linux). Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-> The user interface is in **Brazilian Portuguese**. This README explains every screen in English.
+> **Language:** the keyboard app follows your system language (**English** or **Brazilian Portuguese**) and has a 🌐 menu
+> in the tab bar to switch. The microphone and lamp apps are still in Portuguese only (translation in progress).
+> To force a language from the terminal: `LUZES_LANG=en ./aula-controlador`. Translations live in `locale/<code>.json`.
 
 ---
 

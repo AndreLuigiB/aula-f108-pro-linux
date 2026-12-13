@@ -2,6 +2,9 @@
 
 **[Read in English](README.md)**
 
+> **Idioma:** o aplicativo do teclado segue o idioma do sistema (português ou inglês) e tem uma lista 🌐 na barra de abas
+> para trocar. Os aplicativos do microfone e da lâmpada ainda são só em português.
+
 <p align="center"><img src="docs/img/icones.png" alt="Ícones: teclado, microfone e lâmpada"></p>
 
 Aplicativos para Linux (GTK 4, Python) que controlam a iluminação RGB **sem o programa do fabricante, sem Windows e sem root**:

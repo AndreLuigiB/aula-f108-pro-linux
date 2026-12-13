@@ -19,6 +19,7 @@ Teclas: índice = 1 + 18*linha + coluna (Esc=1, W=39, A=56, 0 do numérico=104).
 Valores de cor vão de 0 a 254 (o programa oficial nunca manda 255).
 """
 import fcntl, glob, os, struct, sys, time
+from i18n import _
 
 VID_PID = "0C45", "800A"
 
@@ -71,7 +72,7 @@ class TecladoSemFio:
         os.write(self.fd, b"\x00" + bytes(p))
     def __getattr__(self, nome):
         if nome.startswith("_"): raise AttributeError(nome)
-        raise RuntimeError("isso só funciona com o cabo USB: no modo sem fio (2,4 GHz) só há efeitos")
+        raise RuntimeError(_("isso só funciona com o cabo USB: no modo sem fio (2,4 GHz) só há efeitos"))
 
 def abrir():
     """Teclado com fio se estiver conectado; senão o dongle 2,4 GHz (só efeitos)."""
@@ -115,7 +116,7 @@ class UsbDireto:
                 if (open(d + "/idVendor").read().strip().upper(), open(d + "/idProduct").read().strip().upper()) == VID_PID:
                     return "/dev/bus/usb/%03d/%03d" % (int(open(d + "/busnum").read()), int(open(d + "/devnum").read()))
             except OSError: continue
-        raise OSError("teclado AULA F108 Pro (0c45:800a) não encontrado no USB")
+        raise OSError(_("teclado AULA F108 Pro (0c45:800a) não encontrado no USB"))
 
     def _controle(self, tipo, pedido, tam, limite_ms):
         end = self._ct.addressof(self._buf)
@@ -154,7 +155,7 @@ def religar_usbhid():
         try: fcntl.ioctl(fd, UsbDireto.IOCTL, struct.pack("iiQ", UsbDireto.IFACE, UsbDireto.CONNECT, 0))
         finally: os.close(fd)
     except OSError: return
-    for _ in range(40):                                        # espera o udev criar o /dev/hidrawN com a permissão
+    for _n in range(40):                                        # espera o udev criar o /dev/hidrawN com a permissão
         r = _procurar(3)
         if r and os.access(r, os.R_OK | os.W_OK): return
         time.sleep(0.05)
@@ -184,13 +185,13 @@ class Teclado:
     def voltar_hidraw(self):
         if not self.usb: return
         self.usb.fechar(); self.usb = None
-        for _ in range(60):                                    # o udev recria o /dev/hidrawN (outro número) e dá a permissão
+        for _n in range(60):                                    # o udev recria o /dev/hidrawN (outro número) e dá a permissão
             r = _procurar(3)
             if r and os.access(r, os.R_OK | os.W_OK):
                 try: self.ctl = os.open(r, os.O_RDWR); return
                 except OSError: pass
             time.sleep(0.05)
-        raise OSError("a interface de comandos do teclado não voltou depois do modo USB direto")
+        raise OSError(_("a interface de comandos do teclado não voltou depois do modo USB direto"))
 
     # --- baixo nível ---
     def _set(self, pacote: bytes, esperar=True):
@@ -271,7 +272,7 @@ class Teclado:
         for n, k in enumerate(TECLAS_VALIDAS):
             r, g, b = cores.get(k, (0, 0, 0)); tab[4 * n:4 * n + 4] = bytes((k, r, g, b))
         aceito = False
-        for _ in range(6):
+        for _n in range(6):
             self._set(bytes([4, 0x20, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0]), esperar=False)
             if self._pronto(limite=0.05, passo=0.010, eco=b"\x04\x20"): aceito = True; break
             time.sleep(0.004)
@@ -285,7 +286,7 @@ class Teclado:
         # Fecha o quadro e repete o 04 02 se o "feito" (04 02 00 01) não vier em ~30 ms. Não dá para confiar no
         # "04 02 00 ff": ele aparece tanto com o fechamento em andamento quanto com o 04 02 lido como dado
         # (testado: esperar no ff traz de volta os apagões de 2 s do F3).
-        for _ in range(3):
+        for _n in range(3):
             self._set(bytes([4, 0x02]), esperar=False)
             if self._pronto(limite=0.03, passo=0.006, eco=b"\x04\x02"): break
         return True
@@ -334,10 +335,10 @@ class Teclado:
 
     def _ack(self, i, espera=3.0):
         import select
-        pronto, _, _ = select.select([self._dados], [], [], espera)
-        if not pronto: raise TimeoutError(f"o teclado não confirmou o bloco {i}")
+        pronto, _w, _x = select.select([self._dados], [], [], espera)
+        if not pronto: raise TimeoutError(_("o teclado não confirmou o bloco {i}").format(i=i))
         r = os.read(self._dados, 64)
-        if r[:3] != b"\x01\x5a\x02": raise IOError(f"confirmação inesperada no bloco {i}: {r[:8].hex(' ')}")
+        if r[:3] != b"\x01\x5a\x02": raise IOError(_("confirmação inesperada no bloco {i}:").format(i=i) + " " + r[:8].hex(' '))
 
 def _teclas_validas():
     # linhas de 18 posições; faixas observadas na captura do programa oficial

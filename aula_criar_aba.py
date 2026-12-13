@@ -6,6 +6,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, GLib, Gdk
 import aula_f108 as aula
 import aula_criador as cr
+from i18n import _
 
 TIPOS = [("reativa", "Reativa: fundo + reação ao apertar teclas"), ("texto", "Texto: o teclado \"digita\" sozinho o que você escrever"),
          ("musica", "Música: o som do computador desenha formas e cores"),
@@ -24,17 +25,18 @@ class AbaCriar:
     def __init__(self, app):
         self.app = app
         self.travado = False                    # True enquanto os controles são preenchidos por código
+        self.degrades = {}; self.fundo = self.tx_fundo = self.mu_fundo = self.mu_regra = None
         self.versao = 0                         # muda a cada edição: a animação em teste é refeita na hora
         self.quadros = [{"cores": {}, "ms": 300}]; self.qi = 0
         self._previa = None; self._previa_i = 0
         self.travado = True
         self.raiz = self._montar()
         self.travado = False
-        self._mostrar_quadro(); self._mudou_texto()
+        self._mostrar_quadro(); self._mudou_texto(); self._ver_degrades()
 
     # ---------- pequenos construtores ----------
     def _opcoes(self, pares, ao_mudar=None):
-        d = Gtk.DropDown.new_from_strings([rot for _, rot in pares]); d.codigos = [cod for cod, _ in pares]
+        d = Gtk.DropDown.new_from_strings([_(rot) for _c, rot in pares]); d.codigos = [cod for cod, _r in pares]
         d.connect("notify::selected", lambda *_: (ao_mudar or self._mudou)())
         return d
     @staticmethod
@@ -45,7 +47,7 @@ class AbaCriar:
 
     def _cor(self, cor, nome=""):
         """Quadrado de cor: clicar nele faz o círculo cromático da aba (à direita) ajustar esta cor."""
-        q = self.grupo.quadrado((254, 254, 254), nome); q.set_rgba(_rgba(cor))
+        q = self.grupo.quadrado((254, 254, 254), _(nome)); q.set_rgba(_rgba(cor))
         self._quadrados.setdefault(self._pagina, []).append(q)
         return q
 
@@ -65,25 +67,46 @@ class AbaCriar:
 
     @staticmethod
     def _linha(grade, n, rotulo, *widgets):
-        grade.attach(Gtk.Label(label=rotulo, xalign=0), 0, n, 1, 1)
+        """Linha da grade: rótulo à esquerda e os widgets à direita. Devolve (rótulo, caixa) para poder esconder a linha."""
+        rot = Gtk.Label(label=_(rotulo) if rotulo else "", xalign=0); grade.attach(rot, 0, n, 1, 1)
         caixa = Gtk.Box(spacing=8, hexpand=True)
         for w in widgets: caixa.append(w)
         grade.attach(caixa, 1, n, 1, 1)
+        return rot, caixa
+
+    @staticmethod
+    def _cor_rot(texto): return Gtk.Label(label=_(texto))
+
+    def _linha_degrade(self, g, n, chave):
+        """Linha "Direção do degradê" (só aparece quando o degradê está escolhido)."""
+        sel = self.app.seletor_degrade(self._mudou)
+        self.degrades[chave] = (sel, self._linha(g, n, "Direção do degradê", sel))
+        return sel
+
+    def _ver_degrades(self):
+        """Mostra a linha de direção só onde o degradê está escolhido."""
+        for chave, lista in (("reativa", self.fundo), ("texto", self.tx_fundo), ("musica_fundo", self.mu_fundo), ("musica_regra", self.mu_regra)):
+            if chave not in self.degrades or lista is None: continue
+            visivel = self._codigo(lista) == "degrade"
+            for w in self.degrades[chave][1]: w.set_visible(visivel)
+
+    def _mudou_degrade(self):
+        self._ver_degrades(); self._mudou()
 
     # ---------- montagem ----------
     def _montar(self):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10)
-        c.append(Gtk.Label(label="Crie as suas animações. Use \"Testar no teclado\" para ver na hora (as mudanças entram sem parar o teste). "
-                                 "Depois de salvar, elas aparecem na aba Animações marcadas com ★.", xalign=0, wrap=True))
+        c.append(Gtk.Label(label=_("Crie as suas animações. Use \"Testar no teclado\" para ver na hora (as mudanças entram sem parar o teste). "
+                                   "Depois de salvar, elas aparecem na aba Animações marcadas com ★."), xalign=0, wrap=True))
         l = Gtk.Box(spacing=8)
         self.tipo = self._opcoes(TIPOS, self._trocou_tipo); self.tipo.set_hexpand(True); l.append(self.tipo); c.append(l)
         l = Gtk.Box(spacing=8)
-        self.nome = Gtk.Entry(placeholder_text="nome da animação", hexpand=True); l.append(self.nome)
-        b = Gtk.Button(label="Salvar"); b.connect("clicked", lambda _b: self.salvar()); l.append(b); c.append(l)
-        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label="Salvas:"))
+        self.nome = Gtk.Entry(placeholder_text=_("nome da animação"), hexpand=True); l.append(self.nome)
+        b = Gtk.Button(label=_("Salvar")); b.connect("clicked", lambda _b: self.salvar()); l.append(b); c.append(l)
+        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=_("Salvas:")))
         self.salvas = Gtk.DropDown.new_from_strings(cr.listar()); self.salvas.set_hexpand(True); l.append(self.salvas)
         for rot, f in (("Abrir", self.abrir), ("Excluir", self.excluir), ("Nova", self.nova)):
-            b = Gtk.Button(label=rot); b.connect("clicked", lambda _b, f=f: f()); l.append(b)
+            b = Gtk.Button(label=_(rot)); b.connect("clicked", lambda _b, f=f: f()); l.append(b)
         c.append(l)
         self.grupo = self.app.novo_grupo_cores(self._cor_mudou, compacto=True); self._quadrados = {}; self.pincel = None
         self.pilha = Gtk.Stack(hexpand=True)
@@ -91,12 +114,12 @@ class AbaCriar:
                              ("quadros", self._pagina_quadros), ("video", self._pagina_video)):
             self._pagina = nome; self.pilha.add_named(pagina(), nome)
         self.coluna_cor = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, valign=Gtk.Align.START)
-        dica = Gtk.Label(label="Clique num quadrado de cor\npara ajustá-lo aqui.", xalign=0); dica.add_css_class("estado")
+        dica = Gtk.Label(label=_("Clique num quadrado de cor\npara ajustá-lo aqui."), xalign=0); dica.add_css_class("estado")
         for w in (self.grupo.rotulo, self.grupo.roda, dica): self.coluna_cor.append(w)
         meio = Gtk.Box(spacing=14); meio.append(self.pilha); meio.append(self.coluna_cor); c.append(meio)
         self._ativar_cores_da_pagina()
-        self.testar = Gtk.ToggleButton(label="Testar no teclado")
-        self.testar.connect("toggled", lambda b: self.app.animar(b, self.parametros, "Testar no teclado", "Parar o teste"))
+        self.testar = Gtk.ToggleButton(label=_("Testar no teclado"))
+        self.testar.connect("toggled", lambda b: self.app.animar(b, self.parametros, _("Testar no teclado"), _("Parar o teste")))
         rolagem = Gtk.ScrolledWindow(vexpand=True, min_content_height=470, hscrollbar_policy=Gtk.PolicyType.NEVER); rolagem.set_child(c)
         fora = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_bottom=8, margin_start=10, margin_end=10)
         fora.prepend(rolagem); self.testar.set_margin_top(2); fora.append(self.testar)      # o botão de teste fica sempre visível, fora da rolagem
@@ -105,23 +128,24 @@ class AbaCriar:
     def _pagina_reativa(self):
         g = Gtk.Grid(row_spacing=8, column_spacing=12)
         p = cr.PADRAO_REATIVA
-        self.fundo = self._opcoes(cr.FUNDOS); self.fundo.set_hexpand(True)
+        self.fundo = self._opcoes(cr.FUNDOS, self._mudou_degrade); self.fundo.set_hexpand(True)
         self.fundo_cor = self._cor(p["fundo"]["cor"], "Fundo, cor 1"); self.fundo_cor2 = self._cor(p["fundo"]["cor2"], "Fundo, cor 2")
-        self._linha(g, 0, "Fundo", self.fundo, Gtk.Label(label="cor 1"), self.fundo_cor, Gtk.Label(label="cor 2"), self.fundo_cor2)
+        self._linha(g, 0, "Fundo", self.fundo, self._cor_rot("cor 1"), self.fundo_cor, self._cor_rot("cor 2"), self.fundo_cor2)
+        self.fundo_dir = self._linha_degrade(g, 1, "reativa")
         self.forma = self._opcoes(cr.FORMAS); self.forma.set_hexpand(True); self._escolher(self.forma, p["reacao"]["forma"])
-        self._linha(g, 1, "Ao apertar uma tecla", self.forma)
+        self._linha(g, 2, "Ao apertar uma tecla", self.forma)
         self.cor_modo = self._opcoes(cr.CORES_REACAO); self.cor_modo.set_hexpand(True); self.cor_reacao = self._cor(p["reacao"]["rgb"], "Cor da reação")
-        self._linha(g, 2, "Cor da reação", self.cor_modo, self.cor_reacao)
+        self._linha(g, 3, "Cor da reação", self.cor_modo, self.cor_reacao)
         self.origem = self._opcoes(cr.ORIGENS); self.origem.set_hexpand(True)
-        self._linha(g, 3, "Ponto de partida", self.origem)
-        self.veloc = self._escala(0.3, 3.0, 0.1, 1.0); self._linha(g, 4, "Velocidade", self.veloc)
-        self.tamanho = self._escala(0.4, 3.0, 0.1, 1.0); self._linha(g, 5, "Tamanho", self.tamanho)
-        self.duracao = self._escala(0.2, 3.0, 0.1, 1.5); self._linha(g, 6, "Duração (s)", self.duracao)
-        self.rastro = self._escala(0.0, 1.0, 0.05, p["reacao"]["rastro"]); self._linha(g, 7, "Rastro", self.rastro)
-        dica = Gtk.Label(label="Rastro em 0: só a frente da forma fica acesa; aumentando, as teclas por onde ela passou continuam acesas "
-                               "e vão apagando (no cometa é o comprimento da cauda). O \"ponto de partida\" só vale para o cometa. "
-                               "Durante o teste, aperte teclas no teclado para ver a reação.", xalign=0, wrap=True)
-        dica.add_css_class("estado"); g.attach(dica, 0, 8, 2, 1)
+        self._linha(g, 4, "Ponto de partida", self.origem)
+        self.veloc = self._escala(0.3, 3.0, 0.1, 1.0); self._linha(g, 5, "Velocidade", self.veloc)
+        self.tamanho = self._escala(0.4, 3.0, 0.1, 1.0); self._linha(g, 6, "Tamanho", self.tamanho)
+        self.duracao = self._escala(0.2, 3.0, 0.1, 1.5); self._linha(g, 7, "Duração (s)", self.duracao)
+        self.rastro = self._escala(0.0, 1.0, 0.05, p["reacao"]["rastro"]); self._linha(g, 8, "Rastro", self.rastro)
+        dica = Gtk.Label(label=_("Rastro em 0: só a frente da forma fica acesa; aumentando, as teclas por onde ela passou continuam acesas "
+                                 "e vão apagando (no cometa é o comprimento da cauda). O \"ponto de partida\" só vale para o cometa. "
+                                 "Durante o teste, aperte teclas no teclado para ver a reação."), xalign=0, wrap=True)
+        dica.add_css_class("estado"); g.attach(dica, 0, 9, 2, 1)
         return g
 
     def _pagina_texto(self):
@@ -133,25 +157,26 @@ class AbaCriar:
         moldura = Gtk.Frame(); moldura.set_child(rol); c.append(moldura)
         self.tx_aviso = Gtk.Label(label="", xalign=0, wrap=True); self.tx_aviso.add_css_class("estado"); c.append(self.tx_aviso)
         g = Gtk.Grid(row_spacing=8, column_spacing=12); c.append(g)
-        self.tx_fundo = self._opcoes(cr.FUNDOS); self.tx_fundo.set_hexpand(True)
+        self.tx_fundo = self._opcoes(cr.FUNDOS, self._mudou_degrade); self.tx_fundo.set_hexpand(True)
         self.tx_fundo_cor = self._cor(p["fundo"]["cor"], "Fundo, cor 1"); self.tx_fundo_cor2 = self._cor(p["fundo"]["cor2"], "Fundo, cor 2")
-        self._linha(g, 0, "Fundo", self.tx_fundo, Gtk.Label(label="cor 1"), self.tx_fundo_cor, Gtk.Label(label="cor 2"), self.tx_fundo_cor2)
+        self._linha(g, 0, "Fundo", self.tx_fundo, self._cor_rot("cor 1"), self.tx_fundo_cor, self._cor_rot("cor 2"), self.tx_fundo_cor2)
+        self.tx_fundo_dir = self._linha_degrade(g, 1, "texto")
         self.tx_regra = self._opcoes(cr.REGRAS_TEXTO); self.tx_regra.set_hexpand(True); self._escolher(self.tx_regra, p["regra"])
         self.tx_cor = self._cor(p["rgb"], "Letras, cor 1"); self.tx_cor2 = self._cor(p["rgb2"], "Letras, cor 2")
-        self._linha(g, 1, "Regra das cores", self.tx_regra, Gtk.Label(label="cor 1"), self.tx_cor, Gtk.Label(label="cor 2"), self.tx_cor2)
+        self._linha(g, 2, "Regra das cores", self.tx_regra, self._cor_rot("cor 1"), self.tx_cor, self._cor_rot("cor 2"), self.tx_cor2)
         self.tx_forma = self._opcoes(cr.FORMAS); self.tx_forma.set_hexpand(True); self._escolher(self.tx_forma, p["reacao"]["forma"])
-        self._linha(g, 2, "A cada letra", self.tx_forma)
+        self._linha(g, 3, "A cada letra", self.tx_forma)
         self.tx_manter = self._opcoes(cr.MANTER); self.tx_manter.set_hexpand(True); self._escolher(self.tx_manter, p["manter"])
-        self._linha(g, 3, "Letras já digitadas", self.tx_manter)
-        self.tx_ritmo = self._escala(1.0, 15.0, 0.5, p["ritmo"]); self._linha(g, 4, "Letras por segundo", self.tx_ritmo)
-        self.tx_irregular = Gtk.CheckButton(label="Ritmo irregular, como alguém digitando"); self.tx_irregular.set_active(p["irregular"])
-        self.tx_shift = Gtk.CheckButton(label="Acender o Shift nas maiúsculas e símbolos"); self.tx_shift.set_active(p["shift"])
-        for b in (self.tx_irregular, self.tx_shift): b.connect("toggled", lambda *_: self._mudou())
-        self._linha(g, 5, "", self.tx_irregular, self.tx_shift)
-        self.tx_pausa = self._escala(0.0, 6.0, 0.1, p["pausa"]); self._linha(g, 6, "Pausa antes de repetir (s)", self.tx_pausa)
-        self.tx_duracao = self._escala(0.2, 3.0, 0.1, p["reacao"]["duracao"]); self._linha(g, 7, "Duração do efeito (s)", self.tx_duracao)
-        self.tx_tamanho = self._escala(0.4, 3.0, 0.1, p["reacao"]["tamanho"]); self._linha(g, 8, "Tamanho do efeito", self.tx_tamanho)
-        self.tx_rastro = self._escala(0.0, 1.0, 0.05, p["reacao"]["rastro"]); self._linha(g, 9, "Rastro do efeito", self.tx_rastro)
+        self._linha(g, 4, "Letras já digitadas", self.tx_manter)
+        self.tx_ritmo = self._escala(1.0, 15.0, 0.5, p["ritmo"]); self._linha(g, 5, "Letras por segundo", self.tx_ritmo)
+        self.tx_irregular = Gtk.CheckButton(label=_("Ritmo irregular, como alguém digitando")); self.tx_irregular.set_active(p["irregular"])
+        self.tx_shift = Gtk.CheckButton(label=_("Acender o Shift nas maiúsculas e símbolos")); self.tx_shift.set_active(p["shift"])
+        for b in (self.tx_irregular, self.tx_shift): b.connect("toggled", lambda *_a: self._mudou())
+        self._linha(g, 6, "", self.tx_irregular, self.tx_shift)
+        self.tx_pausa = self._escala(0.0, 6.0, 0.1, p["pausa"]); self._linha(g, 7, "Pausa antes de repetir (s)", self.tx_pausa)
+        self.tx_duracao = self._escala(0.2, 3.0, 0.1, p["reacao"]["duracao"]); self._linha(g, 8, "Duração do efeito (s)", self.tx_duracao)
+        self.tx_tamanho = self._escala(0.4, 3.0, 0.1, p["reacao"]["tamanho"]); self._linha(g, 9, "Tamanho do efeito", self.tx_tamanho)
+        self.tx_rastro = self._escala(0.0, 1.0, 0.05, p["reacao"]["rastro"]); self._linha(g, 10, "Rastro do efeito", self.tx_rastro)
         return c
 
     def _texto_atual(self):
@@ -159,8 +184,8 @@ class AbaCriar:
 
     def _mudou_texto(self):
         sem = sorted({ch for ch, k, _ in cr.teclas_do_texto(self._texto_atual(), self.app.nomes) if k is None})
-        self.tx_aviso.set_text(("Sem tecla no teclado (viram uma pausa): " + " ".join(sem)) if sem else
-                               "Acentos usam a tecla da letra sem acento; quebra de linha é o Enter.")
+        self.tx_aviso.set_text((_("Sem tecla no teclado (viram uma pausa):") + " " + " ".join(sem)) if sem else
+                               _("Acentos usam a tecla da letra sem acento; quebra de linha é o Enter."))
         self._mudou()
 
     def _pagina_musica(self):
@@ -168,28 +193,30 @@ class AbaCriar:
         g = Gtk.Grid(row_spacing=8, column_spacing=12)
         self.mu_forma = self._opcoes(cr.FORMAS_MUSICA); self.mu_forma.set_hexpand(True); self._escolher(self.mu_forma, p["forma"])
         self._linha(g, 0, "O som desenha", self.mu_forma)
-        self.mu_regra = self._opcoes(cr.CORES_MUSICA); self.mu_regra.set_hexpand(True); self._escolher(self.mu_regra, p["regra"])
+        self.mu_regra = self._opcoes(cr.CORES_MUSICA, self._mudou_degrade); self.mu_regra.set_hexpand(True); self._escolher(self.mu_regra, p["regra"])
         self.mu_cor = self._cor(p["rgb"], "Som, cor 1"); self.mu_cor2 = self._cor(p["rgb2"], "Som, cor 2")
-        self._linha(g, 1, "Regra das cores", self.mu_regra, Gtk.Label(label="cor 1"), self.mu_cor, Gtk.Label(label="cor 2"), self.mu_cor2)
-        self.mu_fundo = self._opcoes(cr.FUNDOS); self.mu_fundo.set_hexpand(True); self._escolher(self.mu_fundo, p["fundo"]["modo"])
+        self._linha(g, 1, "Regra das cores", self.mu_regra, self._cor_rot("cor 1"), self.mu_cor, self._cor_rot("cor 2"), self.mu_cor2)
+        self.mu_regra_dir = self._linha_degrade(g, 2, "musica_regra"); self.mu_regra_dir.definir(p["direcao_cor"], p["origem_cor"])
+        self.mu_fundo = self._opcoes(cr.FUNDOS, self._mudou_degrade); self.mu_fundo.set_hexpand(True); self._escolher(self.mu_fundo, p["fundo"]["modo"])
         self.mu_fundo_cor = self._cor(p["fundo"]["cor"], "Fundo, cor 1"); self.mu_fundo_cor2 = self._cor(p["fundo"]["cor2"], "Fundo, cor 2")
-        self._linha(g, 2, "Fundo", self.mu_fundo, Gtk.Label(label="cor 1"), self.mu_fundo_cor, Gtk.Label(label="cor 2"), self.mu_fundo_cor2)
+        self._linha(g, 3, "Fundo", self.mu_fundo, self._cor_rot("cor 1"), self.mu_fundo_cor, self._cor_rot("cor 2"), self.mu_fundo_cor2)
+        self.mu_fundo_dir = self._linha_degrade(g, 4, "musica_fundo")
         self.mu_batida = self._opcoes(cr.BATIDAS); self.mu_batida.set_hexpand(True); self._escolher(self.mu_batida, p["batida"])
         self.mu_cor_batida = self._cor(p["rgb_batida"], "Cor da batida")
-        self._linha(g, 3, "A cada batida", self.mu_batida, self.mu_cor_batida)
-        self.mu_sens = self._escala(0.3, 3.0, 0.1, p["sensibilidade"]); self._linha(g, 4, "Sensibilidade", self.mu_sens)
-        self.mu_suave = self._escala(0.0, 1.0, 0.05, p["suavizar"]); self._linha(g, 5, "Suavização", self.mu_suave)
-        self.mu_espelhar = Gtk.CheckButton(label="Graves no centro e agudos nas pontas (espelhado)"); self.mu_espelhar.connect("toggled", lambda *_: self._mudou())
-        self._linha(g, 6, "", self.mu_espelhar)
-        dica = Gtk.Label(label="Usa o som que estiver tocando no computador (música, vídeo, jogo). Sem som, só o fundo aparece. "
-                               "Sem \"espelhado\", os graves ficam à esquerda e os agudos à direita.", xalign=0, wrap=True)
-        dica.add_css_class("estado"); g.attach(dica, 0, 7, 2, 1)
+        self._linha(g, 5, "A cada batida", self.mu_batida, self.mu_cor_batida)
+        self.mu_sens = self._escala(0.3, 3.0, 0.1, p["sensibilidade"]); self._linha(g, 6, "Sensibilidade", self.mu_sens)
+        self.mu_suave = self._escala(0.0, 1.0, 0.05, p["suavizar"]); self._linha(g, 7, "Suavização", self.mu_suave)
+        self.mu_espelhar = Gtk.CheckButton(label=_("Graves no centro e agudos nas pontas (espelhado)")); self.mu_espelhar.connect("toggled", lambda *_a: self._mudou())
+        self._linha(g, 8, "", self.mu_espelhar)
+        dica = Gtk.Label(label=_("Usa o som que estiver tocando no computador (música, vídeo, jogo). Sem som, só o fundo aparece. "
+                                 "Sem \"espelhado\", os graves ficam à esquerda e os agudos à direita."), xalign=0, wrap=True)
+        dica.add_css_class("estado"); g.attach(dica, 0, 9, 2, 1)
         return g
 
     def _pagina_quadros(self):
         from aula_controlador import LARG, ALT
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        dica = Gtk.Label(label="Clique ou arraste sobre as teclas para pintar com a cor do pincel; com o botão direito, apaga.", xalign=0, wrap=True)
+        dica = Gtk.Label(label=_("Clique ou arraste sobre as teclas para pintar com a cor do pincel; com o botão direito, apaga."), xalign=0, wrap=True)
         dica.add_css_class("estado"); c.append(dica)
         self.area = Gtk.DrawingArea(); self.area.set_content_width(LARG); self.area.set_content_height(ALT); self.area.set_draw_func(self._desenhar)
         for botao, apagar in ((1, False), (3, True)):
@@ -198,36 +225,36 @@ class AbaCriar:
             ges.connect("drag-update", lambda g_, dx, dy, a=apagar: self._pintar_em(self._ini[0] + dx, self._ini[1] + dy, a))
             self.area.add_controller(ges)
         c.append(self.area)
-        l = Gtk.Box(spacing=6); l.append(Gtk.Label(label="Pincel"))
+        l = Gtk.Box(spacing=6); l.append(Gtk.Label(label=_("Pincel")))
         self.pincel = self._cor((255, 0, 0), "Pincel"); l.append(self.pincel)
-        l.append(Gtk.Label(label="← clique para escolher a cor do pincel no círculo ao lado"))
+        l.append(Gtk.Label(label=_("← clique para escolher a cor do pincel no círculo ao lado")))
         c.append(l)
         l = Gtk.Box(spacing=6)
         for rot, f in (("Pintar tudo", self._pintar_tudo), ("Apagar tudo", self._apagar_tudo), ("Copiar da aba Teclas", self._copiar_teclas)):
-            b = Gtk.Button(label=rot, hexpand=True); b.connect("clicked", lambda _b, f=f: f()); l.append(b)
+            b = Gtk.Button(label=_(rot), hexpand=True); b.connect("clicked", lambda _b, f=f: f()); l.append(b)
         c.append(l)
         l = Gtk.Box(spacing=6)
         b = Gtk.Button(label="◀"); b.connect("clicked", lambda _b: self._ir(self.qi - 1)); l.append(b)
         self.rot_quadro = Gtk.Label(label="", width_chars=14); l.append(self.rot_quadro)
         b = Gtk.Button(label="▶"); b.connect("clicked", lambda _b: self._ir(self.qi + 1)); l.append(b)
         for rot, f in (("+ Cópia", lambda: self._novo_quadro(True)), ("+ Vazio", lambda: self._novo_quadro(False)), ("Excluir quadro", self._excluir_quadro)):
-            b = Gtk.Button(label=rot); b.connect("clicked", lambda _b, f=f: f()); l.append(b)
-        l.append(Gtk.Label(label="  Duração (ms)"))
+            b = Gtk.Button(label=_(rot)); b.connect("clicked", lambda _b, f=f: f()); l.append(b)
+        l.append(Gtk.Label(label="  " + _("Duração (ms)")))
         self.ms = Gtk.SpinButton.new_with_range(20, 10000, 10); self.ms.set_value(300); self.ms.connect("value-changed", lambda *_: self._mudou_ms()); l.append(self.ms)
         c.append(l)
         l = Gtk.Box(spacing=12)
-        self.suave = Gtk.CheckButton(label="Transição suave entre os quadros"); self.suave.connect("toggled", lambda *_: self._mudou()); l.append(self.suave)
-        self.previa = Gtk.ToggleButton(label="Pré-visualizar aqui"); self.previa.connect("toggled", self._alternar_previa); l.append(self.previa)
+        self.suave = Gtk.CheckButton(label=_("Transição suave entre os quadros")); self.suave.connect("toggled", lambda *_: self._mudou()); l.append(self.suave)
+        self.previa = Gtk.ToggleButton(label=_("Pré-visualizar aqui")); self.previa.connect("toggled", self._alternar_previa); l.append(self.previa)
         c.append(l)
         return c
 
     def _pagina_video(self):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         l = Gtk.Box(spacing=8)
-        self.arquivo = Gtk.Entry(placeholder_text="caminho do vídeo, GIF ou imagem", hexpand=True); self.arquivo.connect("changed", lambda *_: self._mudou()); l.append(self.arquivo)
-        b = Gtk.Button(label="Escolher…"); b.connect("clicked", lambda _b: self._escolher_arquivo()); l.append(b); c.append(l)
-        dica = Gtk.Label(label="O arquivo toca em repetição e cada tecla mostra a cor da área correspondente da imagem (a imagem é esticada sobre o teclado). "
-                               "O som não é tocado. Vídeos com cores fortes e formas grandes ficam melhores: o teclado tem só 6 fileiras.", xalign=0, wrap=True)
+        self.arquivo = Gtk.Entry(placeholder_text=_("caminho do vídeo, GIF ou imagem"), hexpand=True); self.arquivo.connect("changed", lambda *_: self._mudou()); l.append(self.arquivo)
+        b = Gtk.Button(label=_("Escolher…")); b.connect("clicked", lambda _b: self._escolher_arquivo()); l.append(b); c.append(l)
+        dica = Gtk.Label(label=_("O arquivo toca em repetição e cada tecla mostra a cor da área correspondente da imagem (a imagem é esticada sobre o teclado). "
+                                 "O som não é tocado. Vídeos com cores fortes e formas grandes ficam melhores: o teclado tem só 6 fileiras."), xalign=0, wrap=True)
         dica.add_css_class("estado"); c.append(dica)
         return c
 
@@ -236,14 +263,14 @@ class AbaCriar:
         tipo = self._codigo(self.tipo); nome = self.nome.get_text().strip()
         if tipo == "reativa":
             return {"tipo": "reativa", "nome": nome,
-                    "fundo": {"modo": self._codigo(self.fundo), "cor": _lista_rgb(self.fundo_cor.get_rgba()), "cor2": _lista_rgb(self.fundo_cor2.get_rgba())},
+                    "fundo": self._def_fundo(self.fundo, self.fundo_cor, self.fundo_cor2, self.fundo_dir),
                     "reacao": {"forma": self._codigo(self.forma), "cor": self._codigo(self.cor_modo), "rgb": _lista_rgb(self.cor_reacao.get_rgba()),
                                "veloc": round(self.veloc.get_value(), 2), "tamanho": round(self.tamanho.get_value(), 2),
                                "duracao": round(self.duracao.get_value(), 2), "rastro": round(self.rastro.get_value(), 2),
                                "origem": self._codigo(self.origem)}}
         if tipo == "texto":
             return {"tipo": "texto", "nome": nome, "texto": self._texto_atual(),
-                    "fundo": {"modo": self._codigo(self.tx_fundo), "cor": _lista_rgb(self.tx_fundo_cor.get_rgba()), "cor2": _lista_rgb(self.tx_fundo_cor2.get_rgba())},
+                    "fundo": self._def_fundo(self.tx_fundo, self.tx_fundo_cor, self.tx_fundo_cor2, self.tx_fundo_dir),
                     "regra": self._codigo(self.tx_regra), "rgb": _lista_rgb(self.tx_cor.get_rgba()), "rgb2": _lista_rgb(self.tx_cor2.get_rgba()),
                     "manter": self._codigo(self.tx_manter), "ritmo": round(self.tx_ritmo.get_value(), 1), "irregular": self.tx_irregular.get_active(),
                     "shift": self.tx_shift.get_active(), "pausa": round(self.tx_pausa.get_value(), 1),
@@ -251,8 +278,9 @@ class AbaCriar:
                                "duracao": round(self.tx_duracao.get_value(), 2), "rastro": round(self.tx_rastro.get_value(), 2), "origem": "ultima"}}
         if tipo == "musica":
             return {"tipo": "musica", "nome": nome,
-                    "fundo": {"modo": self._codigo(self.mu_fundo), "cor": _lista_rgb(self.mu_fundo_cor.get_rgba()), "cor2": _lista_rgb(self.mu_fundo_cor2.get_rgba())},
+                    "fundo": self._def_fundo(self.mu_fundo, self.mu_fundo_cor, self.mu_fundo_cor2, self.mu_fundo_dir),
                     "forma": self._codigo(self.mu_forma), "regra": self._codigo(self.mu_regra),
+                    "direcao_cor": self.mu_regra_dir.valor()[0], "origem_cor": self.mu_regra_dir.valor()[1],
                     "rgb": _lista_rgb(self.mu_cor.get_rgba()), "rgb2": _lista_rgb(self.mu_cor2.get_rgba()),
                     "batida": self._codigo(self.mu_batida), "rgb_batida": _lista_rgb(self.mu_cor_batida.get_rgba()),
                     "sensibilidade": round(self.mu_sens.get_value(), 2), "suavizar": round(self.mu_suave.get_value(), 2), "espelhar": self.mu_espelhar.get_active()}
@@ -260,6 +288,10 @@ class AbaCriar:
             return {"tipo": "quadros", "nome": nome, "suave": self.suave.get_active(),
                     "quadros": [{"cores": {str(k): list(v) for k, v in q["cores"].items()}, "ms": int(q["ms"])} for q in self.quadros]}
         return {"tipo": "video", "nome": nome, "arquivo": self.arquivo.get_text().strip()}
+
+    def _def_fundo(self, lista, cor, cor2, seletor):
+        d, o = seletor.valor()
+        return {"modo": self._codigo(lista), "cor": _lista_rgb(cor.get_rgba()), "cor2": _lista_rgb(cor2.get_rgba()), "direcao": d, "origem": o}
 
     def parametros(self):
         """Parâmetros para aula_animacoes.rodar durante o teste (a definição atual, sem precisar salvar)."""
@@ -280,6 +312,7 @@ class AbaCriar:
             if d.get("tipo") == "reativa":
                 f = {**cr.PADRAO_REATIVA["fundo"], **d.get("fundo", {})}; r = {**cr.PADRAO_REATIVA["reacao"], **d.get("reacao", {})}
                 self._escolher(self.fundo, f["modo"]); self.fundo_cor.set_rgba(_rgba(f["cor"])); self.fundo_cor2.set_rgba(_rgba(f["cor2"]))
+                self.fundo_dir.definir(f.get("direcao", "horizontal"), f.get("origem", "borda1"))
                 self._escolher(self.forma, r["forma"]); self._escolher(self.cor_modo, r["cor"]); self.cor_reacao.set_rgba(_rgba(r["rgb"]))
                 self._escolher(self.origem, r["origem"])
                 self.veloc.set_value(r["veloc"]); self.tamanho.set_value(r["tamanho"]); self.duracao.set_value(r["duracao"])
@@ -288,6 +321,7 @@ class AbaCriar:
                 p = cr.PADRAO_TEXTO; f = {**p["fundo"], **d.get("fundo", {})}; r = {**p["reacao"], **d.get("reacao", {})}
                 self.texto.get_buffer().set_text(d.get("texto", ""))
                 self._escolher(self.tx_fundo, f["modo"]); self.tx_fundo_cor.set_rgba(_rgba(f["cor"])); self.tx_fundo_cor2.set_rgba(_rgba(f["cor2"]))
+                self.tx_fundo_dir.definir(f.get("direcao", "horizontal"), f.get("origem", "borda1"))
                 self._escolher(self.tx_regra, d.get("regra", p["regra"])); self.tx_cor.set_rgba(_rgba(d.get("rgb", p["rgb"]))); self.tx_cor2.set_rgba(_rgba(d.get("rgb2", p["rgb2"])))
                 self._escolher(self.tx_forma, r["forma"]); self._escolher(self.tx_manter, d.get("manter", p["manter"]))
                 self.tx_ritmo.set_value(d.get("ritmo", p["ritmo"])); self.tx_irregular.set_active(bool(d.get("irregular", p["irregular"])))
@@ -296,7 +330,11 @@ class AbaCriar:
                 self.tx_rastro.set_value(cr.rastro_de({**d.get("reacao", {}), "forma": r["forma"]}))
             elif d.get("tipo") == "musica":
                 p = {**cr.PADRAO_MUSICA, **d}; f = {**cr.PADRAO_MUSICA["fundo"], **d.get("fundo", {})}
+                if p["regra"] in cr.REGRAS_ANTIGAS:                  # "altura"/"lados" de versões antigas viram degradê com direção
+                    p["direcao_cor"], p["origem_cor"] = cr.REGRAS_ANTIGAS[p["regra"]]; p["regra"] = "degrade"
                 self._escolher(self.mu_forma, p["forma"]); self._escolher(self.mu_regra, p["regra"]); self._escolher(self.mu_batida, p["batida"])
+                self.mu_regra_dir.definir(p["direcao_cor"], p["origem_cor"])
+                self.mu_fundo_dir.definir(f.get("direcao", "horizontal"), f.get("origem", "borda1"))
                 self.mu_cor.set_rgba(_rgba(p["rgb"])); self.mu_cor2.set_rgba(_rgba(p["rgb2"])); self.mu_cor_batida.set_rgba(_rgba(p["rgb_batida"]))
                 self._escolher(self.mu_fundo, f["modo"]); self.mu_fundo_cor.set_rgba(_rgba(f["cor"])); self.mu_fundo_cor2.set_rgba(_rgba(f["cor2"]))
                 self.mu_sens.set_value(p["sensibilidade"]); self.mu_suave.set_value(p["suavizar"]); self.mu_espelhar.set_active(bool(p["espelhar"]))
@@ -308,7 +346,7 @@ class AbaCriar:
                 self.arquivo.set_text(d.get("arquivo", ""))
         finally:
             self.travado = False
-        self._mostrar_quadro(); self._mudou_texto()
+        self._ver_degrades(); self._mostrar_quadro(); self._mudou_texto()
 
     # ---------- salvar / abrir ----------
     def _recarregar_salvas(self, selecionar=None):
@@ -322,29 +360,29 @@ class AbaCriar:
 
     def salvar(self):
         d = self.definicao()
-        if not d["nome"]: self.app.dizer("Digite um nome para a animação."); return
-        if d["tipo"] == "video" and not os.path.isfile(os.path.expanduser(d["arquivo"])): self.app.dizer("Escolha um arquivo de vídeo, GIF ou imagem que exista."); return
+        if not d["nome"]: self.app.dizer(_("Digite um nome para a animação.")); return
+        if d["tipo"] == "video" and not os.path.isfile(os.path.expanduser(d["arquivo"])): self.app.dizer(_("Escolha um arquivo de vídeo, GIF ou imagem que exista.")); return
         cr.salvar(d); self._recarregar_salvas(d["nome"])
-        self.app.dizer(f"Animação '{d['nome']}' salva. Ela aparece na aba Animações como ★ {d['nome']}.")
+        self.app.dizer(_("Animação '{nome}' salva. Ela aparece na aba Animações como ★ {nome}.").format(nome=d["nome"]))
 
     def abrir(self):
         nome = self._selecionada()
-        if not nome: self.app.dizer("Nenhuma animação salva."); return
-        try: self.carregar_definicao(cr.carregar(nome)); self.app.dizer(f"Animação '{nome}' aberta para edição.")
-        except (OSError, ValueError) as e: self.app.dizer(f"Não foi possível abrir '{nome}': {e}")
+        if not nome: self.app.dizer(_("Nenhuma animação salva.")); return
+        try: self.carregar_definicao(cr.carregar(nome)); self.app.dizer(_("Animação '{nome}' aberta para edição.").format(nome=nome))
+        except (OSError, ValueError) as e: self.app.dizer(_("Não foi possível abrir '{nome}':").format(nome=nome) + f" {e}")
 
     def excluir(self):
         nome = self._selecionada()
         if not nome: return
-        cr.excluir(nome); self._recarregar_salvas(); self.app.dizer(f"Animação '{nome}' excluída.")
+        cr.excluir(nome); self._recarregar_salvas(); self.app.dizer(_("Animação '{nome}' excluída.").format(nome=nome))
 
     def nova(self):
         tipo = self._codigo(self.tipo)
         self.carregar_definicao(copy.deepcopy({"reativa": cr.PADRAO_REATIVA, "texto": cr.PADRAO_TEXTO, "musica": cr.PADRAO_MUSICA, "quadros": cr.PADRAO_QUADROS, "video": cr.PADRAO_VIDEO}[tipo]))
-        self.app.dizer("Animação nova (ainda não salva).")
+        self.app.dizer(_("Animação nova (ainda não salva)."))
 
     def _escolher_arquivo(self):
-        d = Gtk.FileDialog(title="Vídeo, GIF ou imagem")
+        d = Gtk.FileDialog(title=_("Vídeo, GIF ou imagem"))
         def pronto(dlg, res):
             try: f = dlg.open_finish(res)
             except GLib.Error: return
@@ -361,7 +399,7 @@ class AbaCriar:
             cx.set_source_rgb(.35, .35, .4); cx.set_line_width(1); cx.rectangle(x + 2.5, y + 2.5, kw - 5, kh - 5); cx.stroke()
             lum = .3 * r + .6 * g + .1 * b
             cx.set_source_rgb(*((0, 0, 0) if lum > 130 else (.85, .85, .85))); cx.set_font_size(8)
-            cx.move_to(x + 4, y + 13); cx.show_text(self.app.nomes.get(k, str(k))[:9])
+            cx.move_to(x + 4, y + 13); cx.show_text(_(self.app.nomes.get(k, str(k)))[:10])
 
     def _tecla_em(self, x, y):
         for k, (kx, ky, kw, kh) in self.app.rects.items():
@@ -389,7 +427,7 @@ class AbaCriar:
 
     def _mostrar_quadro(self):
         self.travado = True
-        self.rot_quadro.set_text(f"Quadro {self.qi + 1} de {len(self.quadros)}"); self.ms.set_value(self.quadros[self.qi]["ms"])
+        self.rot_quadro.set_text(_("Quadro {i} de {n}").format(i=self.qi + 1, n=len(self.quadros))); self.ms.set_value(self.quadros[self.qi]["ms"])
         self.travado = False
         self.area.queue_draw()
     def _ir(self, i):

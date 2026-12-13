@@ -1,6 +1,7 @@
 """Animações em tempo real para o AULA F108 Pro: o computador calcula cada quadro e o envia pelo modo rápido (Teclado.quadro).
 Cada animação recebe um contexto `c` e devolve {índice da tecla: (r, g, b)}. Tem animações reativas às teclas apertadas."""
 import colorsys, math, os, select, struct, subprocess, threading, time
+from i18n import _
 import luzes_estado
 from PIL import Image
 import aula_f108 as aula
@@ -344,7 +345,7 @@ def rodar(t, pos, parametros, parar, ao_status=None, fps=20, geom=None):
             m, pk = luzes_estado.resumo(cores, len(pos)); luzes_estado.publicar("animacao", m, pk, nome=p["nome"], intervalo=0.2)   # para a lâmpada acompanhar
             agora = time.monotonic()
             if ao_status and agora - marca >= 1.0:
-                ao_status(f"Animação '{p['nome']}' rodando a {n / (agora - marca):.0f} quadros/s."); n = 0; marca = agora
+                ao_status(_("Animação '{nome}' rodando a {fps} quadros/s.").format(nome=_(p["nome"]), fps=f"{n / (agora - marca):.0f}")); n = 0; marca = agora
             proximo += 1.0 / fps
             atraso = proximo - time.monotonic()
             if atraso > 0: time.sleep(atraso)

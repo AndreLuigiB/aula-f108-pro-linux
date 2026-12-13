@@ -8,6 +8,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, GLib, Gdk
 import aula_f108 as aula
 import luzes_estado
+from i18n import _
 
 EFEITOS = [("Apagado", 0), ("Static", 1), ("SingleOn", 2), ("SingleOff", 3), ("Glittering", 4), ("Falling", 5),
            ("Colourful", 6), ("Breath", 7), ("Spectrum", 8), ("Outward", 9), ("Scrolling", 10), ("Rolling", 11),
@@ -55,7 +56,7 @@ class Quadrado(Gtk.DrawingArea):
         super().__init__()
         self.grupo, self.cor, self.nome, self._exato = grupo, tuple(cor), nome, None
         self.set_content_width(lado + 16); self.set_content_height(lado + 6); self.set_valign(Gtk.Align.CENTER)
-        self.set_tooltip_text((nome + ": " if nome else "") + "clique para ajustar esta cor no círculo")
+        self.set_tooltip_text((nome + ": " if nome else "") + _("clique para ajustar esta cor no círculo"))
         self.set_cursor(Gdk.Cursor.new_from_name("pointer")); self.set_draw_func(self._desenhar)
         g = Gtk.GestureClick(); g.connect("pressed", lambda *_: grupo.ativar(self)); self.add_controller(g)
     def _desenhar(self, _a, cr, w, h):
@@ -92,7 +93,7 @@ class GrupoCores:
         try: self.roda.definir(q.cor)
         finally: self._quieto = False
     def ativar(self, q):
-        self.ativo = q; self.rotulo.set_text("Ajustando: " + (q.nome or "cor")); self.mostrar(q)
+        self.ativo = q; self.rotulo.set_text(_("Ajustando:") + " " + (q.nome or _("cor"))); self.mostrar(q)
         for x in self.quadrados: x.queue_draw()
     def _da_roda(self):
         if self._quieto or self.ativo is None: return
@@ -131,17 +132,17 @@ class App(Gtk.Application):
             retomar = None
             if prioridade:
                 if self.anim_ativa:
-                    retomar = self.anim_botao; self.dizer("Pausando a animação para fazer o envio…"); self.anim_parar.set()
+                    retomar = self.anim_botao; self.dizer(_("Pausando a animação para fazer o envio…")); self.anim_parar.set()
                 if not self.lock.acquire(timeout=10):
-                    self.dizer("O teclado continua ocupado com outra operação; tente de novo em instantes."); return
+                    self.dizer(_("O teclado continua ocupado com outra operação; tente de novo em instantes.")); return
             elif not self.lock.acquire(blocking=False):
-                self.dizer("Aguarde: outra operação ou a animação está em andamento (pare a animação para usar esta aba)."); return
+                self.dizer(_("Aguarde: outra operação ou a animação está em andamento (pare a animação para usar esta aba).")); return
             try:
                 with aula.abrir() as t:
                     fn(t); semfio = getattr(t, "sem_fio", False)
-                self.dizer(ok + (" (via dongle 2,4 GHz)" if semfio else "") + (" Retomando a animação…" if retomar is not None else ""))
+                self.dizer(ok + (" " + _("(via dongle 2,4 GHz)") if semfio else "") + (" " + _("Retomando a animação…") if retomar is not None else ""))
             except BaseException as e:
-                self.dizer(f"Erro: {type(e).__name__}: {e}")
+                self.dizer(_("Erro:") + f" {type(e).__name__}: {e}")
             finally:
                 self.lock.release()
                 if retomar is not None: GLib.idle_add(lambda: (retomar.set_active(True), False)[1])     # religa a animação que foi pausada
@@ -150,7 +151,7 @@ class App(Gtk.Application):
     def linha_salvos(self, chave, dica, obter, aplicar):
         """Linha "nome + Salvar + lista + Carregar + Excluir": guarda ajustes com nome em self.cfg[chave]."""
         cx = Gtk.Box(spacing=6)
-        nome = Gtk.Entry(placeholder_text=dica, hexpand=True); cx.append(nome)
+        nome = Gtk.Entry(placeholder_text=_(dica), hexpand=True); cx.append(nome)
         lista = Gtk.DropDown.new_from_strings(sorted(self.cfg.get(chave, {})))
         def nomes(): return sorted(self.cfg.get(chave, {}))
         def refazer(sel=None):
@@ -158,25 +159,60 @@ class App(Gtk.Application):
             if sel in nomes(): lista.set_selected(nomes().index(sel))
         def atual():
             i = lista.get_selected(); return nomes()[i] if i < len(nomes()) else None
-        def salvar(*_):
+        def salvar(*_a):
             n = nome.get_text().strip()
-            if not n: self.dizer("Digite um nome para salvar."); return
-            self.cfg.setdefault(chave, {})[n] = obter(); self.salvar_cfg(); refazer(n); self.dizer(f"'{n}' salvo.")
-        def carregar(*_):
+            if not n: self.dizer(_("Digite um nome para salvar.")); return
+            self.cfg.setdefault(chave, {})[n] = obter(); self.salvar_cfg(); refazer(n); self.dizer(_("'{nome}' salvo.").format(nome=n))
+        def carregar(*_a):
             n = atual()
-            if n is None: self.dizer("Nada salvo ainda."); return
-            nome.set_text(n); aplicar(self.cfg[chave][n]); self.dizer(f"'{n}' carregado.")
-        def excluir(*_):
+            if n is None: self.dizer(_("Nada salvo ainda.")); return
+            nome.set_text(n); aplicar(self.cfg[chave][n]); self.dizer(_("'{nome}' carregado.").format(nome=n))
+        def excluir(*_a):
             n = atual()
             if n is None: return
-            del self.cfg[chave][n]; self.salvar_cfg(); refazer(); self.dizer(f"'{n}' excluído.")
-        for rot, f in (("Salvar", salvar),): b = Gtk.Button(label=rot); b.connect("clicked", f); cx.append(b)
+            del self.cfg[chave][n]; self.salvar_cfg(); refazer(); self.dizer(_("'{nome}' excluído.").format(nome=n))
+        for rot, f in (("Salvar", salvar),): b = Gtk.Button(label=_(rot)); b.connect("clicked", f); cx.append(b)
         cx.append(lista)
-        for rot, f in (("Carregar", carregar), ("Excluir", excluir)): b = Gtk.Button(label=rot); b.connect("clicked", f); cx.append(b)
+        for rot, f in (("Carregar", carregar), ("Excluir", excluir)): b = Gtk.Button(label=_(rot)); b.connect("clicked", f); cx.append(b)
         cx.nome, cx.lista, cx.salvar, cx.carregar, cx.excluir = nome, lista, salvar, carregar, excluir
         return cx
 
     def novo_grupo_cores(self, ao_mudar, compacto=False): return GrupoCores(self, ao_mudar, compacto)
+
+    def seletor_degrade(self, ao_mudar, direcao="horizontal", origem="borda1"):
+        """Duas listas: direção (Horizontal/Vertical) e ponto de partida (uma borda, a outra ou o centro).
+        caixa.valor() -> (direcao, origem); caixa.definir(direcao, origem) muda sem chamar ao_mudar."""
+        import aula_criador as cr
+        caixa = Gtk.Box(spacing=6)
+        dirs = Gtk.DropDown.new_from_strings([_(r) for _c, r in cr.DIRECOES]); dirs.set_tooltip_text(_("Direção do degradê"))
+        oris = Gtk.DropDown.new_from_strings([]); oris.set_tooltip_text(_("Onde fica a primeira cor"))
+        est = {"quieto": False, "origem": origem}
+        def cod_dir(): return cr.DIRECOES[dirs.get_selected()][0]
+        def preencher():
+            est["quieto"] = True
+            try:
+                pares = cr.ORIGENS_DEGRADE[cod_dir()]; cods = [c for c, _r in pares]
+                oris.set_model(Gtk.StringList.new([_(r) for _c, r in pares]))
+                oris.set_selected(cods.index(est["origem"]) if est["origem"] in cods else 0)
+            finally: est["quieto"] = False
+        def valor(): return cod_dir(), cr.ORIGENS_DEGRADE[cod_dir()][min(oris.get_selected(), 2)][0]
+        def definir(d, o):
+            est["quieto"] = True
+            try:
+                cods = [c for c, _r in cr.DIRECOES]; dirs.set_selected(cods.index(d) if d in cods else 0); est["origem"] = o
+            finally: est["quieto"] = False
+            preencher()
+        def mudou_dir(*_a):
+            if est["quieto"]: return
+            preencher(); ao_mudar()                      # a mesma borda/centro vale na direção nova
+        def mudou_ori(*_a):
+            if est["quieto"]: return
+            est["origem"] = valor()[1]; ao_mudar()
+        dirs.connect("notify::selected", mudou_dir); oris.connect("notify::selected", mudou_ori)
+        caixa.append(dirs); caixa.append(oris)
+        caixa.valor, caixa.definir = valor, definir
+        definir(direcao, origem)
+        return caixa
 
     PRONTAS = [("Vermelho", (254, 0, 0)), ("Laranja", (254, 90, 0)), ("Amarelo", (254, 220, 0)), ("Verde", (0, 254, 0)),
                ("Ciano", (0, 254, 254)), ("Azul", (0, 0, 254)), ("Roxo", (130, 0, 254)), ("Rosa", (254, 0, 130)),
@@ -209,7 +245,7 @@ class App(Gtk.Application):
             if not compacto: campos.append(Gtk.Label(label=nome)); campos.append(sp)       # na versão compacta só o código #RRGGBB
         hexa = Gtk.Entry(max_width_chars=7, width_chars=7, placeholder_text="#RRGGBB", hexpand=compacto); campos.append(hexa)
         travado = {"v": False}
-        direita.append(Gtk.Label(label="Brilho da cor", xalign=0))
+        direita.append(Gtk.Label(label=_("Brilho da cor"), xalign=0))
         esc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1); esc.set_value(est["v"] * 100); esc.set_draw_value(False); direita.append(esc)
 
         def rgb():
@@ -259,7 +295,7 @@ class App(Gtk.Application):
         faixa = Gtk.Grid(row_spacing=4, column_spacing=4, halign=Gtk.Align.CENTER if compacto else Gtk.Align.START); caixa.append(faixa)
         por_linha = 6 if compacto else len(self.PRONTAS)
         for i, (nome, cor) in enumerate(self.PRONTAS):
-            bt = Gtk.DrawingArea(); bt.set_content_width(26); bt.set_content_height(26); bt.set_tooltip_text(nome)
+            bt = Gtk.DrawingArea(); bt.set_content_width(26); bt.set_content_height(26); bt.set_tooltip_text(_(nome))
             def pinta(_a, cr, w, h, cor=cor):
                 cr.set_source_rgb(*(c / 254 for c in cor)); cr.rectangle(0, 0, w, h); cr.fill()
                 cr.set_source_rgb(.5, .5, .55); cr.set_line_width(1); cr.rectangle(.5, .5, w - 1, h - 1); cr.stroke()
@@ -276,46 +312,68 @@ class App(Gtk.Application):
             self.get_windows()[0].present(); return
         css = Gtk.CssProvider(); css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        w = Gtk.ApplicationWindow(application=self, title="AULA F108 Pro controlador")
+        w = Gtk.ApplicationWindow(application=self, title=_("AULA F108 Pro controlador"))
         w.set_default_size(620, -1)
         raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12)
         w.set_child(raiz)
         nb = Gtk.Notebook(); raiz.append(nb)
-        nb.append_page(self.aba_efeitos(), Gtk.Label(label="Efeitos"))
-        nb.append_page(self.aba_teclas(), Gtk.Label(label="Teclas"))
-        nb.append_page(self.aba_animacoes(), Gtk.Label(label="Animações"))
+        nb.append_page(self.aba_efeitos(), Gtk.Label(label=_("Efeitos")))
+        nb.append_page(self.aba_teclas(), Gtk.Label(label=_("Teclas")))
+        nb.append_page(self.aba_animacoes(), Gtk.Label(label=_("Animações")))
         import aula_criar_aba
-        self.criar = aula_criar_aba.AbaCriar(self); nb.append_page(self.criar.raiz, Gtk.Label(label="Criar"))
-        nb.append_page(self.aba_tela(), Gtk.Label(label="Tela"))
-        nb.append_page(self.aba_atalhos(), Gtk.Label(label="Atalhos"))
-        self.estado = Gtk.Label(label="Pronto.", xalign=0, wrap=True); self.estado.add_css_class("estado")
+        self.criar = aula_criar_aba.AbaCriar(self); nb.append_page(self.criar.raiz, Gtk.Label(label=_("Criar")))
+        nb.append_page(self.aba_tela(), Gtk.Label(label=_("Tela")))
+        nb.append_page(self.aba_atalhos(), Gtk.Label(label=_("Atalhos")))
+        nb.set_action_widget(self.seletor_idioma(), Gtk.PackType.END)
+        self.estado = Gtk.Label(label=_("Pronto."), xalign=0, wrap=True); self.estado.add_css_class("estado")
         raiz.append(self.estado)
         def ao_fechar(_w):
             self.anim_parar.set(); time.sleep(0.4); return False       # dá tempo de a animação devolver o perfil ao teclado
         w.connect("close-request", ao_fechar)
         w.present()
         if self.cfg.get("relogio_ao_abrir", True):
-            GLib.timeout_add(1500, lambda: (self.rodar(lambda t: t.relogio(), "Relógio do teclado sincronizado."), False)[1])
+            GLib.timeout_add(1500, lambda: (self.rodar(lambda t: t.relogio(), _("Relógio do teclado sincronizado.")), False)[1])
+
+    def seletor_idioma(self):
+        """Lista 🌐 no canto da barra de abas: Automático / Português / English. Trocar reabre o aplicativo no idioma novo."""
+        import i18n
+        cods = [c for c, _r in i18n.IDIOMAS]
+        d = Gtk.DropDown.new_from_strings(["🌐 " + (_(r) if c == "auto" else r) for c, r in i18n.IDIOMAS])
+        d.set_selected(cods.index(i18n.escolhido())); d.set_tooltip_text("Idioma / Language"); d.set_valign(Gtk.Align.CENTER)
+        def mudou(*_a):
+            cod = cods[d.get_selected()]
+            if cod == i18n.escolhido(): return
+            i18n.escolher(cod); self.reabrir()
+        d.connect("notify::selected", mudou)
+        return d
+
+    def reabrir(self):
+        """Fecha e abre de novo (para trocar o idioma): para a animação e devolve o teclado ao perfil antes."""
+        self.anim_parar.set()
+        def trocar():
+            if not self.lock.acquire(timeout=5): return
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+        GLib.timeout_add(400, lambda: (threading.Thread(target=trocar, daemon=True).start(), False)[1])
 
     # ---------- aba Efeitos ----------
     def aba_efeitos(self):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10, margin_start=10, margin_end=10)
-        self.ef = Gtk.DropDown.new_from_strings([n for n, _ in EFEITOS]); self.ef.set_selected(1)
+        self.ef = Gtk.DropDown.new_from_strings([_(n) for n, _n in EFEITOS]); self.ef.set_selected(1)
         self.ef.connect("notify::selected", lambda *_: self.agendar_efeito())
-        linha = Gtk.Box(spacing=8); linha.append(Gtk.Label(label="Efeito")); self.ef.set_hexpand(True); linha.append(self.ef); c.append(linha)
+        linha = Gtk.Box(spacing=8); linha.append(Gtk.Label(label=_("Efeito"))); self.ef.set_hexpand(True); linha.append(self.ef); c.append(linha)
         self.ef_cor = self.cor_widget("Cor", 254, 0, 0, self.agendar_efeito); c.append(self.ef_cor)
-        self.colorful = Gtk.CheckButton(label="Colourful (cores variadas, ignora a cor acima)")
+        self.colorful = Gtk.CheckButton(label=_("Colourful (cores variadas, ignora a cor acima)"))
         self.colorful.connect("toggled", lambda *_: self.agendar_efeito()); c.append(self.colorful)
         def escala(rot, a, b, v):
-            l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=rot, width_chars=10, xalign=0))
+            l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=_(rot), width_chars=10, xalign=0))
             e = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, a, b, 1); e.set_value(v); e.set_hexpand(True); e.set_draw_value(True)
             e.set_round_digits(0); e.connect("value-changed", lambda *_: self.agendar_efeito()); l.append(e); c.append(l); return e
         self.brilho = escala("Brilho", 1, 5, 5); self.veloc = escala("Velocidade", 1, 5, 3)
-        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label="Direção", width_chars=10, xalign=0))
+        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=_("Direção"), width_chars=10, xalign=0))
         self.direcao = Gtk.DropDown.new_from_strings(["0", "1", "2", "3"]); self.direcao.set_hexpand(True)
         self.direcao.connect("notify::selected", lambda *_: self.agendar_efeito()); l.append(self.direcao); c.append(l)
-        c.append(Gtk.Label(label="Direções confirmadas: Scrolling 2 = sobe, 3 = desce; Tilt 0 = direita, 1 = esquerda. Nos outros efeitos, teste os valores 0 a 3.", xalign=0, wrap=True))
-        c.append(Gtk.Label(label="Cada mudança é enviada ao teclado na hora. Para guardar esta combinação, dê um nome e salve:", xalign=0, wrap=True))
+        c.append(Gtk.Label(label=_("Direções confirmadas: Scrolling 2 = sobe, 3 = desce; Tilt 0 = direita, 1 = esquerda. Nos outros efeitos, teste os valores 0 a 3."), xalign=0, wrap=True))
+        c.append(Gtk.Label(label=_("Cada mudança é enviada ao teclado na hora. Para guardar esta combinação, dê um nome e salve:"), xalign=0, wrap=True))
         self.ef_salvos = self.linha_salvos("efeitos_salvos", "nome para este efeito", self.ef_estado, self.ef_aplicar); c.append(self.ef_salvos)
         return c
 
@@ -337,7 +395,7 @@ class App(Gtk.Application):
         nome, num = EFEITOS[self.ef.get_selected()]
         r, g, b = self.ef_cor.valor(); br = int(self.brilho.get_value()); ve = int(self.veloc.get_value())
         di = self.direcao.get_selected(); col = self.colorful.get_active()
-        self.rodar(lambda t: t.efeito(num, r, g, b, colorful=col, brilho=br, velocidade=ve, direcao=di), f"Efeito {nome} enviado.")
+        self.rodar(lambda t: t.efeito(num, r, g, b, colorful=col, brilho=br, velocidade=ve, direcao=di), _("Efeito {nome} enviado.").format(nome=_(nome)))
         cor = tuple(round(v * 255 / 254 * br / 5) for v in (r, g, b))                                  # para a lâmpada acompanhar
         luzes_estado.publicar("efeito", cor, ligado=num != EFEITOS[0][1], arcoiris=col, nome=nome)
         return False
@@ -345,9 +403,9 @@ class App(Gtk.Application):
     # ---------- aba Teclas ----------
     def aba_teclas(self):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10, margin_start=10, margin_end=10)
-        c.append(Gtk.Label(label="Clique numa tecla ou arraste um retângulo: as teclas selecionadas recebem a cor escolhida e tudo é gravado no teclado na hora "
-                                 "(modo personalizado, fica guardado nele). Com Shift (ou Ctrl) você soma ou tira teclas da seleção. "
-                                 "As teclas sem cor própria ficam com a cor de fundo.", xalign=0, wrap=True))
+        c.append(Gtk.Label(label=_("Clique numa tecla ou arraste um retângulo: as teclas selecionadas recebem a cor escolhida e tudo é gravado no teclado na hora "
+                                   "(modo personalizado, fica guardado nele). Com Shift (ou Ctrl) você soma ou tira teclas da seleção. "
+                                   "As teclas sem cor própria ficam com a cor de fundo."), xalign=0, wrap=True))
         self.sel, self.arr, self.base, self.shift = set(), None, set(), False
         self.area = Gtk.DrawingArea(); self.rects = retangulos(); self.nomes = __import__('aula_teclas').nomes(); self.area.set_content_width(LARG); self.area.set_content_height(ALT)
         self.area.set_draw_func(self.desenhar)
@@ -355,44 +413,51 @@ class App(Gtk.Application):
         g.connect("drag-begin", self.arr_ini); g.connect("drag-update", self.arr_mov); g.connect("drag-end", self.arr_fim)
         self.area.add_controller(g); c.append(self.area)
         self.grupo_teclas = GrupoCores(self, self._cor_teclas_mudou)
-        self.cor_tecla = self.grupo_teclas.quadrado((254, 254, 254), "Cor das teclas")
-        self.fundo_q = self.grupo_teclas.quadrado(self.fundo, "Cor de fundo")
+        self.cor_tecla = self.grupo_teclas.quadrado((254, 254, 254), _("Cor das teclas"))
+        self.fundo_q = self.grupo_teclas.quadrado(self.fundo, _("Cor de fundo"))
         lf = Gtk.Box(spacing=8)
-        lf.append(self.cor_tecla); lf.append(Gtk.Label(label="Cor das teclas")); lf.append(self.fundo_q); lf.append(Gtk.Label(label="Cor de fundo"))
-        dica = Gtk.Label(label="← clique no quadrado da cor que quer ajustar", hexpand=True, xalign=0); dica.add_css_class("estado"); lf.append(dica)
-        self.pintar_sel = Gtk.CheckButton(label="Pintar ao selecionar"); self.pintar_sel.set_active(self.cfg.get("pintar_ao_selecionar", True))
-        self.pintar_sel.set_tooltip_text("Desmarcado: selecionar não muda a cor; ela só é aplicada quando você mexe na cor das teclas.")
+        lf.append(self.cor_tecla); lf.append(Gtk.Label(label=_("Cor das teclas"))); lf.append(self.fundo_q); lf.append(Gtk.Label(label=_("Cor de fundo")))
+        dica = Gtk.Label(label=_("← clique no quadrado da cor que quer ajustar"), hexpand=True, xalign=0); dica.add_css_class("estado"); lf.append(dica)
+        self.pintar_sel = Gtk.CheckButton(label=_("Pintar ao selecionar")); self.pintar_sel.set_active(self.cfg.get("pintar_ao_selecionar", True))
+        self.pintar_sel.set_tooltip_text(_("Desmarcado: selecionar não muda a cor; ela só é aplicada quando você mexe na cor das teclas."))
         self.pintar_sel.connect("toggled", lambda b: (self.cfg.__setitem__("pintar_ao_selecionar", b.get_active()), self.salvar_cfg()))
         lf.append(self.pintar_sel)
         c.append(lf); c.append(self.grupo_teclas.rotulo); c.append(self.grupo_teclas.roda)
         bs = Gtk.Box(spacing=6)
         for rot, f in (("Selecionar tudo", lambda: self.selecionar(set(aula.TECLAS_VALIDAS))), ("Limpar seleção", lambda: self.selecionar(set())),
                        ("Selecionar WASD", lambda: self.selecionar({39, 56, 57, 58})), ("Selecionadas → cor de fundo", self.apagar_sel)):
-            b = Gtk.Button(label=rot, hexpand=True); b.connect("clicked", lambda _b, f=f: f()); bs.append(b)
+            b = Gtk.Button(label=_(rot), hexpand=True); b.connect("clicked", lambda _b, f=f: f()); bs.append(b)
         c.append(bs)
-        ps = Gtk.Box(spacing=6); ps.append(Gtk.Label(label="Padrões (todas as teclas):"))
-        for rot, nome in (("Arco-íris", "arcoiris"), ("Degradê → (cor → fundo)", "horizontal"), ("Degradê ↓ (cor → fundo)", "vertical")):
-            b = Gtk.Button(label=rot, hexpand=True); b.connect("clicked", lambda _b, n=nome: self.padrao(n)); ps.append(b)
-        c.append(ps)
+        ps = Gtk.Box(spacing=6); ps.append(Gtk.Label(label=_("Padrões (todas as teclas):")))
+        for rot, nome in (("Arco-íris", "arcoiris"), ("Degradê (cor → fundo)", "degrade")):
+            b = Gtk.Button(label=_(rot), hexpand=True); b.connect("clicked", lambda _b, n=nome: self.padrao(n)); ps.append(b)
+        g = self.cfg.get("degrade_teclas", {})
+        self.dir_padrao = self.seletor_degrade(self._direcao_padrao_mudou, g.get("direcao", "horizontal"), g.get("origem", "borda1"))
+        ps.append(self.dir_padrao); c.append(ps)
+        self._padrao_ativo = None                     # padrão aplicado por último (mudar a direção o refaz, até você pintar outra coisa)
         pf = Gtk.Box(spacing=6)
-        self.perfil_nome = Gtk.Entry(placeholder_text="nome do perfil", hexpand=True); pf.append(self.perfil_nome)
-        sv = Gtk.Button(label="Salvar perfil"); sv.connect("clicked", lambda _b: self.perfil_salvar()); pf.append(sv)
+        self.perfil_nome = Gtk.Entry(placeholder_text=_("nome do perfil"), hexpand=True); pf.append(self.perfil_nome)
+        sv = Gtk.Button(label=_("Salvar perfil")); sv.connect("clicked", lambda _b: self.perfil_salvar()); pf.append(sv)
         self.perfil_lista = Gtk.DropDown.new_from_strings(sorted(self.cfg.get("perfis", {}))); pf.append(self.perfil_lista)
-        ld = Gtk.Button(label="Carregar"); ld.connect("clicked", lambda _b: self.perfil_carregar()); pf.append(ld)
-        ex = Gtk.Button(label="Excluir"); ex.connect("clicked", lambda _b: self.perfil_excluir()); pf.append(ex)
+        ld = Gtk.Button(label=_("Carregar")); ld.connect("clicked", lambda _b: self.perfil_carregar()); pf.append(ld)
+        ex = Gtk.Button(label=_("Excluir")); ex.connect("clicked", lambda _b: self.perfil_excluir()); pf.append(ex)
         c.append(pf)
         return c
 
     def padrao(self, nome):
-        import colorsys
-        cor = self.cor_tecla.valor(); fundo = self.fundo
-        for k, (x, y, w, h) in self.rects.items():
-            fx, fy = (x + w / 2) / (22.5 * CEL), (y + h / 2) / (6.25 * CEL)
-            if nome == "arcoiris": r, g, b = colorsys.hsv_to_rgb(fx, 1, 1); self.cores[k] = (round(r * 254), round(g * 254), round(b * 254))
-            else:
-                f = fx if nome == "horizontal" else min(1.0, fy)
-                self.cores[k] = tuple(round(cor[i] * (1 - f) + fundo[i] * f) for i in range(3))
+        """Arco-íris ou degradê (cor das teclas → cor de fundo) em todas as teclas, na direção e ponto de partida escolhidos."""
+        import colorsys, aula_criador as cr
+        cor = self.cor_tecla.valor(); fundo = self.fundo; direcao, origem = self.dir_padrao.valor()
+        norm = cr.normalizar({k: (x + w / 2, y + h / 2) for k, (x, y, w, h) in self.rects.items() if y < 6.5 * CEL})   # sem a fileira extra
+        for k, (fx, fy) in norm.items():
+            f = cr.fracao_degrade(fx, fy, direcao, origem)
+            if nome == "arcoiris": r, g, b = colorsys.hsv_to_rgb(f * 0.85, 1, 1); self.cores[k] = (round(r * 254), round(g * 254), round(b * 254))
+            else: self.cores[k] = tuple(round(cor[i] * (1 - f) + fundo[i] * f) for i in range(3))
+        self._padrao_ativo = nome
         self.area.queue_draw(); self.agendar_teclas()
+    def _direcao_padrao_mudou(self):
+        d, o = self.dir_padrao.valor(); self.cfg["degrade_teclas"] = {"direcao": d, "origem": o}; self.salvar_cfg()
+        if self._padrao_ativo: self.padrao(self._padrao_ativo)
 
     def _perfis(self): return self.cfg.setdefault("perfis", {})
     def _atualizar_lista(self, selecionar=None):
@@ -400,20 +465,20 @@ class App(Gtk.Application):
         if selecionar in nomes: self.perfil_lista.set_selected(nomes.index(selecionar))
     def perfil_salvar(self):
         nome = self.perfil_nome.get_text().strip()
-        if not nome: self.dizer("Digite um nome para o perfil."); return
+        if not nome: self.dizer(_("Digite um nome para o perfil.")); return
         self._perfis()[nome] = {"fundo": list(self.fundo), **{str(k): list(v) for k, v in self.cores.items()}}; self.salvar_cfg()
-        self._atualizar_lista(nome); self.dizer(f"Perfil '{nome}' salvo ({len(self.cores)} teclas).")
+        self._atualizar_lista(nome); self.dizer(_("Perfil '{nome}' salvo ({n} teclas).").format(nome=nome, n=len(self.cores)))
     def perfil_carregar(self):
         nomes = sorted(self._perfis()); i = self.perfil_lista.get_selected()
-        if not nomes or i >= len(nomes): self.dizer("Nenhum perfil salvo."); return
+        if not nomes or i >= len(nomes): self.dizer(_("Nenhum perfil salvo.")); return
         d = dict(self._perfis()[nomes[i]]); fundo = tuple(d.pop("fundo", (0, 0, 0)))          # perfis antigos não têm fundo: apagado
         self.cores = {int(k): tuple(v) for k, v in d.items()}
-        self.fundo = fundo; self.fundo_q.definir(fundo)
-        self.area.queue_draw(); self.agendar_teclas(); self.dizer(f"Perfil '{nomes[i]}' carregado.")
+        self.fundo = fundo; self.fundo_q.definir(fundo); self._padrao_ativo = None
+        self.area.queue_draw(); self.agendar_teclas(); self.dizer(_("Perfil '{nome}' carregado.").format(nome=nomes[i]))
     def perfil_excluir(self):
         nomes = sorted(self._perfis()); i = self.perfil_lista.get_selected()
         if not nomes or i >= len(nomes): return
-        del self._perfis()[nomes[i]]; self.salvar_cfg(); self._atualizar_lista(); self.dizer(f"Perfil '{nomes[i]}' excluído.")
+        del self._perfis()[nomes[i]]; self.salvar_cfg(); self._atualizar_lista(); self.dizer(_("Perfil '{nome}' excluído.").format(nome=nomes[i]))
 
     def teclas_no_retangulo(self, x0, y0, x1, y1):
         xa, xb, ya, yb = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
@@ -440,11 +505,15 @@ class App(Gtk.Application):
         if self.sel and self.pintar_sel.get_active():
             cor = self.cor_tecla.valor()
             for k in self.sel: self.cores[k] = cor
-            self.area.queue_draw(); self.agendar_teclas(); self.dizer(f"{len(self.sel)} tecla(s) pintada(s); enviando ao teclado…")
-        else: self.dizer(f"{len(self.sel)} tecla(s) selecionada(s).")
+            self._padrao_ativo = None
+            self.area.queue_draw(); self.agendar_teclas(); self.dizer(_("{n} tecla(s) pintada(s); enviando ao teclado…").format(n=len(self.sel)))
+        else: self.dizer(_("{n} tecla(s) selecionada(s).").format(n=len(self.sel)))
     def _cor_teclas_mudou(self, q):
+        if q is self.cor_tecla and self._padrao_ativo == "degrade" and not self.sel: self.padrao("degrade"); return   # ajusta o degradê aplicado
         if q is self.cor_tecla: self.aplicar_cor(); return
-        self.fundo = q.valor(); self.area.queue_draw(); self.agendar_teclas()
+        self.fundo = q.valor()
+        if self._padrao_ativo == "degrade": self.padrao("degrade"); return
+        self.area.queue_draw(); self.agendar_teclas()
 
     def desenhar(self, area, cr, w, h):
         cr.set_source_rgb(.08, .08, .1); cr.paint()
@@ -456,18 +525,20 @@ class App(Gtk.Application):
             cr.rectangle(x + 2.5, y + 2.5, kw - 5, kh - 5); cr.stroke()
             lum = .3 * r + .6 * g + .1 * b
             cr.set_source_rgb(*((0, 0, 0) if lum > 130 else (.85, .85, .85))); cr.set_font_size(8)
-            cr.move_to(x + 4, y + 13); cr.show_text(self.nomes.get(k, str(k))[:9])
+            cr.move_to(x + 4, y + 13); cr.show_text(_(self.nomes.get(k, str(k)))[:10])
         if self.arr:
             x0, y0, x1, y1 = self.arr
             cr.set_source_rgba(.3, .6, 1, .25); cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)); cr.fill()
             cr.set_source_rgba(.3, .6, 1, .9); cr.set_line_width(1); cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)); cr.stroke()
 
     def aplicar_cor(self):
-        if not self.sel: self.dizer("Selecione teclas primeiro."); return
+        if not self.sel: self.dizer(_("Selecione teclas primeiro.")); return
+        self._padrao_ativo = None
         for k in self.sel: self.cores[k] = self.cor_tecla.valor()
         self.area.queue_draw(); self.agendar_teclas()
     def apagar_sel(self):
         for k in self.sel: self.cores.pop(k, None)
+        self._padrao_ativo = None
         self.area.queue_draw(); self.agendar_teclas()
     def agendar_teclas(self):
         if self._t_teclas: GLib.source_remove(self._t_teclas)
@@ -483,7 +554,8 @@ class App(Gtk.Application):
         cores.update(self.cores)
         def gravar(t): t.perfil(cores); t.modo_personalizado()
         self.cfg["cores"] = {str(k): list(v) for k, v in self.cores.items()}; self.cfg["fundo"] = list(self.fundo); self.salvar_cfg()
-        self.rodar(gravar, f"Perfil gravado no teclado ({len(self.cores)} teclas com cor própria" + (", fundo colorido)." if any(self.fundo) else ")."))
+        self.rodar(gravar, (_("Perfil gravado no teclado ({n} teclas com cor própria, fundo colorido).") if any(self.fundo)
+                            else _("Perfil gravado no teclado ({n} teclas com cor própria).")).format(n=len(self.cores)))
         self.publicar_teclas()
         return False
 
@@ -492,33 +564,33 @@ class App(Gtk.Application):
         import aula_animacoes as an
         self.an = an
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10, margin_start=10, margin_end=10)
-        c.append(Gtk.Label(label="Animações calculadas pelo computador e enviadas em tempo real (~20 quadros/s). Enquanto uma roda, as outras abas ficam bloqueadas. "
-                                 "Ao mudar qualquer ajuste a animação começa sozinha e as mudanças entram na hora. "
-                                 "Ao parar, o teclado volta ao perfil guardado nele. As reativas usam as teclas que você aperta; as de música usam o som que está tocando no computador.", xalign=0, wrap=True))
+        c.append(Gtk.Label(label=_("Animações calculadas pelo computador e enviadas em tempo real (~20 quadros/s). Enquanto uma roda, as outras abas ficam bloqueadas. "
+                                   "Ao mudar qualquer ajuste a animação começa sozinha e as mudanças entram na hora. "
+                                   "Ao parar, o teclado volta ao perfil guardado nele. As reativas usam as teclas que você aperta; as de música usam o som que está tocando no computador."), xalign=0, wrap=True))
         a = self.cfg.get("anim", {})
         nomes = self.an_nomes = an.nomes_disponiveis()
-        self.an_nome = Gtk.DropDown.new_from_strings(nomes)
+        self.an_nome = Gtk.DropDown.new_from_strings([_(n) for n in nomes])      # mostra traduzido; guarda o nome original
         if a.get("nome") in nomes: self.an_nome.set_selected(nomes.index(a["nome"]))
         self.an_nome.connect("notify::selected", lambda *_: self.an_atualizar())
-        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label="Animação")); self.an_nome.set_hexpand(True); l.append(self.an_nome); c.append(l)
+        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=_("Animação"))); self.an_nome.set_hexpand(True); l.append(self.an_nome); c.append(l)
         def escala(rot, lo, hi, passo, v):
-            l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=rot, width_chars=10, xalign=0))
+            l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=_(rot), width_chars=10, xalign=0))
             e = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, passo); e.set_value(v); e.set_hexpand(True); e.set_draw_value(True)
             e.connect("value-changed", lambda *_: self.an_atualizar()); l.append(e); c.append(l); return e
         self.an_veloc = escala("Velocidade", 0.2, 3.0, 0.1, a.get("veloc", 1.0))
         self.an_brilho = escala("Brilho %", 10, 100, 1, a.get("brilho", 1.0) * 100)
         cor = a.get("cor", [0, 120, 255]); cor2 = a.get("cor2", [0, 0, 0])
         self.grupo_an = GrupoCores(self, lambda q: self.an_atualizar())
-        self.an_cor = self.grupo_an.quadrado(cor, "Cor principal"); self.an_cor2 = self.grupo_an.quadrado(cor2, "Cor de fundo / segunda cor")
+        self.an_cor = self.grupo_an.quadrado(cor, _("Cor principal")); self.an_cor2 = self.grupo_an.quadrado(cor2, _("Cor de fundo / segunda cor"))
         lq = Gtk.Box(spacing=8)
-        lq.append(self.an_cor); lq.append(Gtk.Label(label="Cor principal")); lq.append(self.an_cor2)
-        lq.append(Gtk.Label(label="Cor de fundo / segunda cor (reativas, estrelas, ondas…)"))
-        dica = Gtk.Label(label="← clique no quadrado para ajustar", hexpand=True, xalign=0); dica.add_css_class("estado"); lq.append(dica)
+        lq.append(self.an_cor); lq.append(Gtk.Label(label=_("Cor principal"))); lq.append(self.an_cor2)
+        lq.append(Gtk.Label(label=_("Cor de fundo / segunda cor (reativas, estrelas, ondas…)")))
+        dica = Gtk.Label(label=_("← clique no quadrado para ajustar"), hexpand=True, xalign=0); dica.add_css_class("estado"); lq.append(dica)
         c.append(lq); c.append(self.grupo_an.rotulo); c.append(self.grupo_an.roda)
-        self.an_auto = Gtk.CheckButton(label="Iniciar sozinha quando eu mudar algo"); self.an_auto.set_active(self.cfg.get("anim_auto", True))
+        self.an_auto = Gtk.CheckButton(label=_("Iniciar sozinha quando eu mudar algo")); self.an_auto.set_active(self.cfg.get("anim_auto", True))
         self.an_auto.connect("toggled", lambda b: (self.cfg.__setitem__("anim_auto", b.get_active()), self.salvar_cfg())); c.append(self.an_auto)
-        self.an_botao = Gtk.ToggleButton(label="Iniciar animação"); self.an_botao.connect("toggled", self.an_alternar); c.append(self.an_botao)
-        c.append(Gtk.Label(label="Para guardar esta animação com as cores e a velocidade ajustadas, dê um nome e salve:", xalign=0, wrap=True))
+        self.an_botao = Gtk.ToggleButton(label=_("Iniciar animação")); self.an_botao.connect("toggled", self.an_alternar); c.append(self.an_botao)
+        c.append(Gtk.Label(label=_("Para guardar esta animação com as cores e a velocidade ajustadas, dê um nome e salve:"), xalign=0, wrap=True))
         self.an_salvos = self.linha_salvos("anim_salvas", "nome para esta animação ajustada", self.an_estado, self.an_aplicar); c.append(self.an_salvos)
         self.an_p = {}; self.an_atualizar(salvar=False)
         return c
@@ -532,7 +604,7 @@ class App(Gtk.Application):
             self.an_veloc.set_value(d.get("veloc", 1.0)); self.an_brilho.set_value(d.get("brilho", 1.0) * 100)
             self.an_cor.definir(tuple(d.get("cor", (0, 120, 255)))); self.an_cor2.definir(tuple(d.get("cor2", (0, 0, 0))))
         finally: self._quieto = False
-        if d.get("nome") not in self.an_nomes: self.dizer(f"A animação '{d.get('nome')}' não existe mais; carreguei só as cores e a velocidade.")
+        if d.get("nome") not in self.an_nomes: self.dizer(_("A animação '{nome}' não existe mais; carreguei só as cores e a velocidade.").format(nome=_(str(d.get("nome")))))
         self.an_atualizar()
 
     def an_recarregar_lista(self):
@@ -540,7 +612,7 @@ class App(Gtk.Application):
         atual = self.an_nomes[self.an_nome.get_selected()] if self.an_nomes else None
         self._quieto = True                                              # refazer a lista não é "mudança do usuário": não inicia animação
         try:
-            self.an_nomes = self.an.nomes_disponiveis(); self.an_nome.set_model(Gtk.StringList.new(self.an_nomes))
+            self.an_nomes = self.an.nomes_disponiveis(); self.an_nome.set_model(Gtk.StringList.new([_(n) for n in self.an_nomes]))
             self.an_nome.set_selected(self.an_nomes.index(atual) if atual in self.an_nomes else 0)
         finally: self._quieto = False
         self.an_atualizar(salvar=False)
@@ -556,7 +628,7 @@ class App(Gtk.Application):
 
     def an_alternar(self, botao):
         if botao.get_active(): self.an_atualizar()
-        self.animar(botao, lambda: self.an_p, "Iniciar animação", "Parar animação")
+        self.animar(botao, lambda: self.an_p, _("Iniciar animação"), _("Parar animação"))
 
     def geometria(self):
         pos = {k: ((x + w / 2) / CEL, (y + h / 2) / CEL) for k, (x, y, w, h) in self.rects.items()}
@@ -571,15 +643,15 @@ class App(Gtk.Application):
         pos, geom = self.geometria()
         def tarefa():
             if not self.lock.acquire(blocking=False):
-                self.dizer("Aguarde: outra operação ou animação em andamento (pare-a primeiro)."); GLib.idle_add(botao.set_active, False); return
+                self.dizer(_("Aguarde: outra operação ou animação em andamento (pare-a primeiro).")); GLib.idle_add(botao.set_active, False); return
             self.anim_parar.clear(); self.anim_ativa = True; self.anim_botao = botao
             try:
                 with aula.abrir() as t:
                     self.an.rodar(t, pos, parametros, self.anim_parar.is_set, ao_status=self.dizer, geom=geom)
-                self.dizer("Animação parada; o teclado voltou ao perfil guardado.")
+                self.dizer(_("Animação parada; o teclado voltou ao perfil guardado."))
                 self.publicar_teclas()
             except BaseException as e:
-                self.dizer(f"Erro na animação: {type(e).__name__}: {e}")
+                self.dizer(_("Erro na animação:") + f" {type(e).__name__}: {e}")
             finally:
                 self.anim_ativa = False; self.lock.release(); GLib.idle_add(botao.set_active, False)
         threading.Thread(target=tarefa, daemon=True).start()
@@ -613,7 +685,7 @@ Fonte: manual da Epomaker x Aula F108 Pro V2 e a engenharia reversa do projeto p
     def aba_atalhos(self):
         rolagem = Gtk.ScrolledWindow(vexpand=True, min_content_height=380)
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_start=10, margin_end=10, margin_bottom=10)
-        t = Gtk.Label(xalign=0, wrap=True); t.set_markup("<b>Executar pelo aplicativo</b> (o mesmo que os atalhos da luz das teclas; vale para os efeitos da aba Efeitos)"); c.append(t)
+        t = Gtk.Label(xalign=0, wrap=True); t.set_markup(_("<b>Executar pelo aplicativo</b> (o mesmo que os atalhos da luz das teclas; vale para os efeitos da aba Efeitos)")); c.append(t)
         g = Gtk.Grid(row_spacing=6, column_spacing=6, column_homogeneous=True); c.append(g)
         self.at_botoes = {}
         botoes = (("Liga/desliga a luz", "Fn + Enter", self.at_ligar), ("Efeito seguinte", "Fn + \\", lambda: self.at_efeito(1)),
@@ -622,20 +694,20 @@ Fonte: manual da Epomaker x Aula F108 Pro V2 e a engenharia reversa do projeto p
                   ("Velocidade +", "Fn + ← / →", lambda: self.at_passo(self.veloc, 1, "Velocidade")), ("Velocidade −", "Fn + ← / →", lambda: self.at_passo(self.veloc, -1, "Velocidade")),
                   ("Trava da tecla Windows", "Fn + Win", self.at_trava_win))
         for i, (rot, tecla, f) in enumerate(botoes):
-            b = Gtk.Button(label=rot + (f"\n{tecla}" if tecla else "\n ")); b.get_child().set_justify(Gtk.Justification.CENTER)
+            b = Gtk.Button(label=_(rot) + (f"\n{tecla}" if tecla else "\n ")); b.get_child().set_justify(Gtk.Justification.CENTER)
             b.connect("clicked", lambda _b, f=f: f()); g.attach(b, i % 4, i // 4, 1, 1); self.at_botoes[rot] = b
         self._rotulo_trava()
-        l = Gtk.Box(spacing=8); t = Gtk.Label(xalign=0); t.set_markup("<b>Apagar o teclado depois de</b> (sem uso)"); l.append(t)
-        self.repouso = Gtk.DropDown.new_from_strings([rot for _, rot in self.REPOUSOS])
+        l = Gtk.Box(spacing=8); t = Gtk.Label(xalign=0); t.set_markup(_("<b>Apagar o teclado depois de</b> (sem uso)")); l.append(t)
+        self.repouso = Gtk.DropDown.new_from_strings([_(rot) for _v, rot in self.REPOUSOS])
         atual = self.cfg.get("repouso", 2); self.repouso.set_selected([v for v, _ in self.REPOUSOS].index(atual) if atual in [v for v, _ in self.REPOUSOS] else 2)
         self.repouso.connect("notify::selected", lambda *_: self.at_repouso()); l.append(self.repouso)
-        d = Gtk.Label(label="gravado no teclado na hora", xalign=0); d.add_css_class("estado"); l.append(d); c.append(l)
-        aviso = Gtk.Label(xalign=0, wrap=True, label="A trava da tecla Windows e o tempo para apagar vão juntos no comando de funções do teclado (que também grava o nível de resposta padrão). "
+        d = Gtk.Label(label=_("gravado no teclado na hora"), xalign=0); d.add_css_class("estado"); l.append(d); c.append(l)
+        aviso = Gtk.Label(xalign=0, wrap=True, label=_("A trava da tecla Windows e o tempo para apagar vão juntos no comando de funções do teclado (que também grava o nível de resposta padrão). "
                           "Os outros atalhos (luzes laterais, barra do logo, tela do teclado, conexão, modo de sistema, efeito GIF) não têm botão: a tecla Fn é tratada dentro do "
-                          "teclado e não existe comando USB conhecido para eles. Os de restaurar ficaram de fora de propósito.")
+                          "teclado e não existe comando USB conhecido para eles. Os de restaurar ficaram de fora de propósito."))
         aviso.add_css_class("estado"); c.append(aviso)
         rot = Gtk.Label(wrap=True, xalign=0, yalign=0, selectable=True)
-        rot.set_markup(self.ATALHOS); c.append(rot); rolagem.set_child(c); return rolagem
+        rot.set_markup(_(self.ATALHOS)); c.append(rot); rolagem.set_child(c); return rolagem
 
     def at_ligar(self):
         if self.ef.get_selected() != 0: self._ef_antes = self.ef.get_selected(); self.ef.set_selected(0)       # 0 = Apagado
@@ -656,42 +728,42 @@ Fonte: manual da Epomaker x Aula F108 Pro V2 e a engenharia reversa do projeto p
         self.rodar(lambda t: (t.config(resposta=1, sleep=est["sleep"], bloq_win=est["bloq_win"]), GLib.idle_add(feito)), ok)
     def at_repouso(self):
         v, rot = self.REPOUSOS[self.repouso.get_selected()]
-        self._funcoes("Repouso gravado: " + ("o teclado não apaga sozinho." if v == 0 else f"apaga depois de {rot} sem uso."), sleep=v)
+        self._funcoes(_("Repouso gravado: o teclado não apaga sozinho.") if v == 0 else _("Repouso gravado: apaga depois de {tempo} sem uso.").format(tempo=_(rot)), sleep=v)
     def _rotulo_trava(self):
-        self.at_botoes["Trava da tecla Windows"].set_label("Trava da tecla Windows: " + ("LIGADA" if self.cfg.get("trava_win") else "desligada") + "\nFn + Win")
+        self.at_botoes["Trava da tecla Windows"].set_label((_("Trava da tecla Windows: LIGADA") if self.cfg.get("trava_win") else _("Trava da tecla Windows: desligada")) + "\nFn + Win")
     def at_trava_win(self):
         """O teclado não informa o estado: vale o último valor enviado por aqui (Fn + Win no teclado muda sem o programa saber)."""
         novo = not self.cfg.get("trava_win", False)
-        self._funcoes("Tecla Windows " + ("travada." if novo else "liberada."), bloq_win=novo)
+        self._funcoes(_("Tecla Windows travada.") if novo else _("Tecla Windows liberada."), bloq_win=novo)
     def at_passo(self, escala, passo, nome):
         v = int(escala.get_value()) + passo
-        if not 1 <= v <= 5: self.dizer(f"{nome} já está no {'máximo' if passo > 0 else 'mínimo'}."); return
+        if not 1 <= v <= 5: self.dizer((_("{nome} já está no máximo.") if passo > 0 else _("{nome} já está no mínimo.")).format(nome=_(nome))); return
         escala.set_value(v)
 
     # ---------- aba Tela ----------
     def aba_tela(self):
         c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10, margin_start=10, margin_end=10)
-        c.append(Gtk.Label(label="Imagem, GIF ou vídeo (240×135; use Tela cheia para preencher tudo; até 255 quadros). O envio leva ~2 s por quadro. "
-                                 "Se houver uma animação rodando, ela é pausada durante o envio e retomada em seguida.", xalign=0, wrap=True))
-        l = Gtk.Box(spacing=8); self.arquivo = Gtk.Entry(placeholder_text="caminho do arquivo", hexpand=True); l.append(self.arquivo)
-        esc = Gtk.Button(label="Escolher…"); esc.connect("clicked", lambda _b: self.escolher()); l.append(esc); c.append(l)
-        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label="Quadros por segundo"))
+        c.append(Gtk.Label(label=_("Imagem, GIF ou vídeo (240×135; use Tela cheia para preencher tudo; até 255 quadros). O envio leva ~2 s por quadro. "
+                                   "Se houver uma animação rodando, ela é pausada durante o envio e retomada em seguida."), xalign=0, wrap=True))
+        l = Gtk.Box(spacing=8); self.arquivo = Gtk.Entry(placeholder_text=_("caminho do arquivo"), hexpand=True); l.append(self.arquivo)
+        esc = Gtk.Button(label=_("Escolher…")); esc.connect("clicked", lambda _b: self.escolher()); l.append(esc); c.append(l)
+        l = Gtk.Box(spacing=8); l.append(Gtk.Label(label=_("Quadros por segundo")))
         self.fps = Gtk.SpinButton.new_with_range(1, 30, 1); self.fps.set_value(10); l.append(self.fps)
-        l.append(Gtk.Label(label="  Máx. de quadros"))
+        l.append(Gtk.Label(label="  " + _("Máx. de quadros")))
         self.maxq = Gtk.SpinButton.new_with_range(1, 255, 1); self.maxq.set_value(60); l.append(self.maxq); c.append(l)
         l = Gtk.Box(spacing=8)
-        self.cheia = Gtk.ToggleButton(label="Tela cheia"); self.cheia.set_active(True)
-        self.cheia.set_tooltip_text("Ligado: preenche os 240×135 (corta o que sobrar nas bordas). Desligado: cabe inteiro, com faixas pretas.")
-        self.esticar = Gtk.CheckButton(label="Esticar (sem cortar, deforma a imagem)")
+        self.cheia = Gtk.ToggleButton(label=_("Tela cheia")); self.cheia.set_active(True)
+        self.cheia.set_tooltip_text(_("Ligado: preenche os 240×135 (corta o que sobrar nas bordas). Desligado: cabe inteiro, com faixas pretas."))
+        self.esticar = Gtk.CheckButton(label=_("Esticar (sem cortar, deforma a imagem)"))
         self.cheia.connect("toggled", lambda b: self.esticar.set_sensitive(b.get_active()))
         l.append(self.cheia); l.append(self.esticar); c.append(l)
         self.barra = Gtk.ProgressBar(show_text=True); c.append(self.barra)
-        env = Gtk.Button(label="Enviar para a tela do teclado"); env.connect("clicked", lambda _b: self.enviar_tela()); c.append(env)
-        rel = Gtk.Button(label="Sincronizar relógio do teclado"); rel.connect("clicked", lambda _b: self.rodar(lambda t: t.relogio(), "Relógio sincronizado.", prioridade=True)); c.append(rel)
+        env = Gtk.Button(label=_("Enviar para a tela do teclado")); env.connect("clicked", lambda _b: self.enviar_tela()); c.append(env)
+        rel = Gtk.Button(label=_("Sincronizar relógio do teclado")); rel.connect("clicked", lambda _b: self.rodar(lambda t: t.relogio(), _("Relógio sincronizado."), prioridade=True)); c.append(rel)
         return c
 
     def escolher(self):
-        d = Gtk.FileDialog(title="Imagem, GIF ou vídeo")
+        d = Gtk.FileDialog(title=_("Imagem, GIF ou vídeo"))
         def pronto(dlg, res):
             try: f = dlg.open_finish(res)
             except GLib.Error: return
@@ -700,24 +772,24 @@ Fonte: manual da Epomaker x Aula F108 Pro V2 e a engenharia reversa do projeto p
 
     def enviar_tela(self):
         arq = self.arquivo.get_text().strip()
-        if not os.path.isfile(arq): self.dizer("Escolha um arquivo existente."); return
+        if not os.path.isfile(arq): self.dizer(_("Escolha um arquivo existente.")); return
         fps, maxq = int(self.fps.get_value()), int(self.maxq.get_value())
         cheia, esticar = self.cheia.get_active(), self.esticar.get_active()
         atraso = max(1, min(255, round(1000 / fps / 2)))          # unidade do atraso: ~2 ms (hipótese)
         def fazer(t):
-            self.dizer("Convertendo…")
+            self.dizer(_("Convertendo…"))
             if cheia and esticar: ajuste = "scale=240:135"
             elif cheia: ajuste = "scale=240:135:force_original_aspect_ratio=increase,crop=240:135"
             else: ajuste = "scale=240:135:force_original_aspect_ratio=decrease,pad=240:135:(ow-iw)/2:(oh-ih)/2:black"
             vf = f"fps={fps},{ajuste}"
             r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", arq, "-vf", vf, "-frames:v", str(maxq),
                                 "-pix_fmt", "rgb565le", "-f", "rawvideo", "-"], capture_output=True)
-            if r.returncode or not r.stdout: raise RuntimeError("ffmpeg não conseguiu converter o arquivo")
+            if r.returncode or not r.stdout: raise RuntimeError(_("ffmpeg não conseguiu converter o arquivo"))
             q = [r.stdout[i:i + 64800] for i in range(0, len(r.stdout), 64800) if len(r.stdout[i:i + 64800]) == 64800]
-            self.dizer(f"Enviando {len(q)} quadros…")
+            self.dizer(_("Enviando {n} quadros…").format(n=len(q)))
             t.tela(q, atraso=atraso, progresso=lambda i, n: GLib.idle_add(self.progresso, i, n))
             GLib.idle_add(self.progresso, 1, 1)
-        self.rodar(fazer, "Imagem enviada e concluída.", prioridade=True)
+        self.rodar(fazer, _("Imagem enviada e concluída."), prioridade=True)
     def progresso(self, i, n):
         self.barra.set_fraction(i / n); self.barra.set_text(f"{int(100 * i / n)}%")
 

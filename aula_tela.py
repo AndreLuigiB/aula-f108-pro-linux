@@ -3,6 +3,7 @@
 Se ela não existir, usa o portal xdg-desktop-portal (ScreenCast), que pede aprovação numa janela do sistema.
 Uso: cap = CapturaTela(); cap.iniciar(); quadro = cap.quadro()  ->  PIL.Image RGB (LARG x ALT) ou None; cap.parar()."""
 import os, time
+from i18n import _
 import gi
 gi.require_version("Gst", "1.0"); gi.require_version("GstApp", "1.0")
 from gi.repository import Gio, GLib, Gst, GstApp
@@ -41,9 +42,9 @@ class CapturaTela:
                 time.sleep(0.02)
         finally:
             self.con.signal_unsubscribe(sid)
-        if "r" not in resp: raise ErroCaptura("o portal não respondeu (a janela de aprovação foi ignorada?)")
+        if "r" not in resp: raise ErroCaptura(_("o portal não respondeu (a janela de aprovação foi ignorada?)"))
         codigo, resultado = resp["r"]
-        if codigo != 0: raise ErroCaptura("compartilhamento de tela recusado ou cancelado")
+        if codigo != 0: raise ErroCaptura(_("compartilhamento de tela recusado ou cancelado"))
         return resultado
 
     # ---- GNOME (Mutter), sem janela de aprovação ----
@@ -64,7 +65,7 @@ class CapturaTela:
                     time.sleep(0.02)
             finally:
                 self.con.signal_unsubscribe(sid)
-            if "id" not in no: raise ErroCaptura("o GNOME não entregou o fluxo de vídeo da tela")
+            if "id" not in no: raise ErroCaptura(_("o GNOME não entregou o fluxo de vídeo da tela"))
         except Exception:
             try: chamar(sessao, MUTTER + ".Session", "Stop")
             except GLib.Error: pass
@@ -86,14 +87,14 @@ class CapturaTela:
         try:
             no = self._iniciar_mutter()
             self._montar(f"path={no}")
-            if ao_status: ao_status("Captura de tela ativa.")
+            if ao_status: ao_status(_("Captura de tela ativa."))
             return
         except GLib.Error as e:
             if "inhibited" in str(e):              # o GNOME recusa captura com a sessão bloqueada (e o portal ficaria 90 s esperando)
-                raise ErroCaptura("a tela do computador está bloqueada; desbloqueie e inicie de novo")
+                raise ErroCaptura(_("a tela do computador está bloqueada; desbloqueie e inicie de novo"))
         except ErroCaptura:
             pass                                   # sem a interface do GNOME: cai no portal
-        if ao_status: ao_status("Criando sessão de captura de tela…")
+        if ao_status: ao_status(_("Criando sessão de captura de tela…"))
         r = self._pedido("CreateSession", "(a{sv})", (), {"session_handle_token": GLib.Variant("s", f"aulasess{os.getpid()}")})
         self.sessao = r["session_handle"]
         op = {"types": GLib.Variant("u", 1), "multiple": GLib.Variant("b", False), "cursor_mode": GLib.Variant("u", 1),
@@ -101,21 +102,21 @@ class CapturaTela:
         try: op["restore_token"] = GLib.Variant("s", open(TOKEN_ARQ).read().strip())
         except OSError: pass
         self._pedido("SelectSources", "(oa{sv})", (self.sessao,), op)
-        if ao_status: ao_status("Aprove o compartilhamento de tela na janela que o sistema abriu (escolha o monitor).")
+        if ao_status: ao_status(_("Aprove o compartilhamento de tela na janela que o sistema abriu (escolha o monitor)."))
         r = self._pedido("Start", "(osa{sv})", (self.sessao, ""), {})
         if r.get("restore_token"):
             try:
                 os.makedirs(os.path.dirname(TOKEN_ARQ), exist_ok=True); open(TOKEN_ARQ, "w").write(r["restore_token"])
             except OSError: pass
         fluxos = r.get("streams") or []
-        if not fluxos: raise ErroCaptura("nenhuma tela foi compartilhada")
+        if not fluxos: raise ErroCaptura(_("nenhuma tela foi compartilhada"))
         no = fluxos[0][0]
         res, lista_fd = self.con.call_with_unix_fd_list_sync(
             PORTAL[0], PORTAL[1], "org.freedesktop.portal.ScreenCast", "OpenPipeWireRemote",
             GLib.Variant("(oa{sv})", (self.sessao, {})), None, Gio.DBusCallFlags.NONE, -1, None, None)
         fd = os.dup(lista_fd.get(res.unpack()[0]))
         self._montar(f"fd={fd} path={no}")
-        if ao_status: ao_status("Captura de tela ativa.")
+        if ao_status: ao_status(_("Captura de tela ativa."))
 
     def quadro(self):
         """Último quadro como PIL.Image RGB (LARG x ALT), ou None se ainda não chegou nenhum."""
@@ -148,7 +149,7 @@ class CapturaVideo(CapturaTela):
         super().__init__(); self.arquivo = os.path.abspath(arquivo)
 
     def iniciar(self, ao_status=None):
-        if not os.path.isfile(self.arquivo): raise ErroCaptura(f"vídeo não encontrado: {self.arquivo}")
+        if not os.path.isfile(self.arquivo): raise ErroCaptura(_("vídeo não encontrado:") + f" {self.arquivo}")
         local = self.arquivo.replace("\\", "\\\\").replace('"', '\\"')
         desc = (f'filesrc location="{local}" ! decodebin ! '
                 f"videoconvert ! videoscale ! video/x-raw,format=RGB,width={LARG},height={ALT} ! "
@@ -156,11 +157,11 @@ class CapturaVideo(CapturaTela):
         self.pipeline = Gst.parse_launch(desc)
         self.sink = self.pipeline.get_by_name("sink")
         self.pipeline.set_state(Gst.State.PLAYING)
-        if ao_status: ao_status("Vídeo em reprodução.")
+        if ao_status: ao_status(_("Vídeo em reprodução."))
 
     def quadro(self):
         msg = self.pipeline.get_bus().pop_filtered(Gst.MessageType.EOS | Gst.MessageType.ERROR) if self.pipeline else None
         if msg is not None:
-            if msg.type == Gst.MessageType.ERROR: raise ErroCaptura("não foi possível decodificar o vídeo")
+            if msg.type == Gst.MessageType.ERROR: raise ErroCaptura(_("não foi possível decodificar o vídeo"))
             self.pipeline.seek_simple(Gst.Format.TIME, Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT, 0)   # fim: volta ao começo
         return super().quadro()
